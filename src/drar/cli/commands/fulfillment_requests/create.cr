@@ -13,7 +13,6 @@ module Drar
       FIELD_FLAGS = {
         "request_id"        => "request-id",
         "reserved_quantity" => "reserved",
-        "time_to_print"     => "time-to-print",
         "printer_id"        => "printer-id",
       }
 
@@ -33,14 +32,13 @@ module Drar
       def examples : Array(String)
         [
           "drarctl fulfillment-requests create --request-id=1 --reserved=5",
-          "drarctl fulfillment-requests create --request-id=1 --reserved=5 --time-to-print=90 --printer-id=7",
+          "drarctl fulfillment-requests create --request-id=1 --reserved=5 --printer-id=7",
         ]
       end
 
       def setup(parser : OptionParser, flags : Flags) : Nil
         flags.on parser, "--request-id=ID", "Request id to create the fulfillment request from (required)"
         flags.on parser, "--reserved=N", "Reserved quantity from 1 to #{MAX_RESERVED_QUANTITY} (required)"
-        flags.on parser, "--time-to-print=N", "Duration in minutes of printing a single test object (non-negative integer)"
         flags.on parser, "--printer-id=ID", "Printer id used for the test object (positive integer)"
       end
 
@@ -73,9 +71,6 @@ module Drar
           fields = {} of String => String | Int32 | Int64
           fields["request_id"] = positive_request_id(request)
           fields["reserved_quantity"] = reserved_quantity(quantity)
-          if options.flags.set?("time-to-print")
-            fields["time_to_print"] = time_to_print(options)
-          end
           if options.flags.set?("printer-id")
             fields["printer_id"] = positive_printer(options)
           end
@@ -107,14 +102,6 @@ module Drar
         if number > MAX_RESERVED_QUANTITY
           raise UsageError.new("--#{flag} must be at most #{MAX_RESERVED_QUANTITY}")
         end
-
-        number
-      end
-
-      private def time_to_print(options : Options) : Int32
-        raw = flag_value(options, "time-to-print")
-        number = raw.to_i32?
-        raise UsageError.new("--time-to-print needs a non-negative number") unless number && number >= 0
 
         number
       end

@@ -4255,7 +4255,6 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
           "fulfillment-requests", "create",
           "--request-id=1",
           "--reserved=5",
-          "--time-to-print=90",
           "--printer-id=7",
         ],
         api_env(server),
@@ -4269,10 +4268,9 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
       assert_equal "/api/fulfillment_requests", call.path
       assert_equal "Bearer #{server.access_token}", call.headers["Authorization"]?
       body = JSON.parse(call.body.not_nil!)
-      assert_equal %w[printer_id request_id reserved_quantity time_to_print], body.as_h.keys.sort!
+      assert_equal %w[printer_id request_id reserved_quantity], body.as_h.keys.sort!
       assert_equal 1, body["request_id"].as_i
       assert_equal 5, body["reserved_quantity"].as_i
-      assert_equal 90, body["time_to_print"].as_i
       assert_equal 7, body["printer_id"].as_i
     end
   end
@@ -4369,10 +4367,6 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
       "--reserved needs a value",
     )
     assert_create_usage(
-      ["fulfillment-requests", "create", "--request-id=1", "--reserved=5", "--time-to-print="],
-      "--time-to-print needs a value",
-    )
-    assert_create_usage(
       ["fulfillment-requests", "create", "--request-id=1", "--reserved=5", "--printer-id="],
       "--printer-id needs a value",
     )
@@ -4402,15 +4396,6 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
     end
   end
 
-  def test_create_rejects_invalid_time_to_print_before_the_api_call
-    ["-1", "abc", "1.5", "2147483648"].each do |value|
-      assert_create_usage(
-        ["fulfillment-requests", "create", "--request-id=1", "--reserved=5", "--time-to-print=#{value}"],
-        "--time-to-print needs a non-negative number",
-      )
-    end
-  end
-
   def test_create_rejects_invalid_printer_ids_before_the_api_call
     ["0", "-1", "abc", "1.5", "9223372036854775808"].each do |value|
       assert_create_usage(
@@ -4422,9 +4407,9 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
 
   def test_create_accepts_the_reserved_and_numeric_bounds
     [
-      {["--reserved=1", "--time-to-print=0", "--printer-id=1"], 1_i64, 0_i64, 1_i64},
-      {["--reserved=100000", "--time-to-print=2147483647", "--printer-id=9223372036854775807"], 100000_i64, 2147483647_i64, 9223372036854775807_i64},
-    ].each do |flags, reserved, time_to_print, printer_id|
+      {["--reserved=1", "--printer-id=1"], 1_i64, 1_i64},
+      {["--reserved=100000", "--printer-id=9223372036854775807"], 100000_i64, 9223372036854775807_i64},
+    ].each do |flags, reserved, printer_id|
       with_server do |server|
         code, _output, error = run_cli(
           ["fulfillment-requests", "create", "--request-id=1"] + flags,
@@ -4436,7 +4421,6 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
         assert_equal 1, server.calls.size, flags.join(" ")
         body = JSON.parse(server.calls.last.body.not_nil!)
         assert_equal reserved, body["reserved_quantity"].as_i64, flags.join(" ")
-        assert_equal time_to_print, body["time_to_print"].as_i64, flags.join(" ")
         assert_equal printer_id, body["printer_id"].as_i64, flags.join(" ")
       end
     end
@@ -4564,13 +4548,12 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
 
   def test_create_maps_api_fields_to_the_create_flags
     body = <<-JSON
-      {"success":false,"error":{"fields":{"request_id":[{"code":"presence","message":"is missing"}],"reserved_quantity":[{"code":"values","message":"does not have a valid value"}],"time_to_print":[{"code":"invalid","message":"is not a number"}],"printer_id":[{"code":"invalid","message":"is not a number"}]}}}
+      {"success":false,"error":{"fields":{"request_id":[{"code":"presence","message":"is missing"}],"reserved_quantity":[{"code":"values","message":"does not have a valid value"}],"printer_id":[{"code":"invalid","message":"is not a number"}]}}}
       JSON
     args = [
       "fulfillment-requests", "create",
       "--request-id=1",
       "--reserved=5",
-      "--time-to-print=90",
       "--printer-id=7",
     ]
     with_json_stub(body, HTTP::Status::UNPROCESSABLE_ENTITY) do |url|
@@ -4583,7 +4566,6 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
         "drarctl: fulfillment-requests create: the server rejected these values\n" \
         "* --request-id=1: is missing\n" \
         "* --reserved=5 (reserved_quantity): does not have a valid value\n" \
-        "* --time-to-print=90: is not a number\n" \
         "* --printer-id=7: is not a number\n",
         error,
       )
@@ -4713,7 +4695,6 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
     [
       "--request-id=ID",
       "--reserved=N",
-      "--time-to-print=N",
       "--printer-id=ID",
     ].each do |flag|
       assert_includes output, flag

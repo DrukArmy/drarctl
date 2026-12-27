@@ -156,7 +156,7 @@ drarctl fulfillment-requests list [--limit=N]
     [--product-code=CODE] [--request-type=TYPE] [--web]
 drarctl fulfillment-requests get <id>
 drarctl fulfillment-requests create --request-id=ID --reserved=N
-    [--time-to-print=N] [--printer-id=ID]
+    [--printer-id=ID]
 drarctl fulfillment-requests update <id> [--reserved=N] [--printed=N]
     [--archived[=BOOL]] [--time-to-print=N] [--printer-model-id=ID]
     [--touch[=BOOL]] [--quality-check-comment=TEXT]
@@ -423,8 +423,7 @@ product payloads. Text prints each report as a nested block with its tracking
 entries, markdown adds a `fulfillment_reports` report table after the detail
 table, and JSON keeps the reports array; no related reports omits the section.
 `fulfillment-requests create` takes an existing request with `--request-id=ID`
-and a `--reserved=N` from 1 to 100000, plus optional `--time-to-print=N` and
-`--printer-id=ID`. It refuses missing or invalid values before the API call; an
+and a `--reserved=N` from 1 to 100000, plus an optional `--printer-id=ID`. It refuses missing or invalid values before the API call; an
 unknown request is an API error. It needs the `manage:requests` scope; a `404`
 says when the request may be missing or unavailable, or the session may lack
 that scope, and how to sign in again. It prints the created request in the same
@@ -608,11 +607,10 @@ print_specs
 ```
 
 Taking the job means creating a fulfillment request from the request, with the
-quantity you reserve. `--time-to-print` (minutes per test object) and
-`--printer-id` are optional:
+quantity you reserve. `--printer-id` is optional:
 
 ```shell
-drarctl fulfillment-requests create --request-id=1 --reserved=5 --time-to-print=90 --printer-id=7
+drarctl fulfillment-requests create --request-id=1 --reserved=5 --printer-id=7
 ```
 
 ```text
