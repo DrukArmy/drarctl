@@ -156,9 +156,9 @@ drarctl fulfillment-requests list [--limit=N]
     [--product-code=CODE] [--request-type=TYPE] [--web]
 drarctl fulfillment-requests get <id>
 drarctl fulfillment-requests create --request-id=ID --reserved=N
-    [--printer-id=ID]
+    [--printer=ID|NAME]
 drarctl fulfillment-requests update <id> [--reserved=N] [--printed=N]
-    [--archived[=BOOL]] [--time-to-print=N] [--printer-model-id=ID]
+    [--archived[=BOOL]] [--time-to-print=N] [--printer-model=ID|NAME]
     [--touch[=BOOL]] [--quality-check-comment=TEXT]
 drarctl fulfillment-requests cancel <id> [--archived[=BOOL]]
 drarctl fulfillment-requests archive <id>
@@ -215,7 +215,7 @@ drarctl notifications read <id>
 Commands that act on one record take its id as a positional `<id>`: `get`,
 `update`, `delete`, `cancel`, `archive`, `like`, `dislike` and `read`. Flags
 that name a resource by id end in `-id` and accept only an id: `--client-id`,
-`--request-id`, `--printer-id`, `--printer-model-id`,
+`--request-id`, `--printer=ID|NAME`, `--printer-model=ID|NAME`,
 `--fulfillment-request-id`, `--discussion-thread-id` and
 `--parent-comment-id`. `--discussable-id` and `--commentable-id` keep the
 suffix and accept an id or a product code (`ID|CODE`), because a product code
@@ -423,14 +423,14 @@ product payloads. Text prints each report as a nested block with its tracking
 entries, markdown adds a `fulfillment_reports` report table after the detail
 table, and JSON keeps the reports array; no related reports omits the section.
 `fulfillment-requests create` takes an existing request with `--request-id=ID`
-and a `--reserved=N` from 1 to 100000, plus an optional `--printer-id=ID`. It refuses missing or invalid values before the API call; an
+and a `--reserved=N` from 1 to 100000, plus an optional `--printer=ID|NAME`. It refuses missing or invalid values before the API call; an
 unknown request is an API error. It needs the `manage:requests` scope; a `404`
 says when the request may be missing or unavailable, or the session may lack
 that scope, and how to sign in again. It prints the created request in the same
 curated format as `fulfillment-requests get`.
 `fulfillment-requests update <id>` changes one fulfillment request with any of
 `--reserved=N`, `--printed=N`, `--archived[=BOOL]`, `--time-to-print=N`,
-`--printer-model-id=ID`, `--touch[=BOOL]` and
+`--printer-model=ID|NAME`, `--touch[=BOOL]` and
 `--quality-check-comment=TEXT`. It sends only the flags given, requires at
 least one field, refuses empty flag values, and validates non-negative
 quantities and durations, positive printer model ids and boolean flags before
@@ -607,10 +607,10 @@ print_specs
 ```
 
 Taking the job means creating a fulfillment request from the request, with the
-quantity you reserve. `--printer-id` is optional:
+quantity you reserve. `--printer` is optional:
 
 ```shell
-drarctl fulfillment-requests create --request-id=1 --reserved=5 --printer-id=7
+drarctl fulfillment-requests create --request-id=1 --reserved=5 --printer=7
 ```
 
 ```text
@@ -659,7 +659,7 @@ created_at       2026-12-23T11:27:34Z
 ```
 
 Run `upload` once per file; `remove <attachment-id>` deletes one.
-`update` also takes `--quality-check-comment="..."`, `--printer-model-id`,
+`update` also takes `--quality-check-comment="..."`, `--printer-model=ID|NAME`,
 `--time-to-print` and `--touch`.
 
 ### Deliver

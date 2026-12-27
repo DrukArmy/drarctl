@@ -13,8 +13,11 @@ module Drar
       FIELD_FLAGS = {
         "request_id"        => "request-id",
         "reserved_quantity" => "reserved",
-        "printer_id"        => "printer-id",
+        "printer_id"        => "printer",
       }
+
+      # A numeric `--printer` value: an id, not a name.
+      ID = /\A[+-]?\d+\z/
 
       # The largest reserved quantity the API accepts in one request.
       MAX_RESERVED_QUANTITY = 100_000
@@ -32,14 +35,14 @@ module Drar
       def examples : Array(String)
         [
           "drarctl fulfillment-requests create --request-id=1 --reserved=5",
-          "drarctl fulfillment-requests create --request-id=1 --reserved=5 --printer-id=7",
+          "drarctl fulfillment-requests create --request-id=1 --reserved=5 --printer=7",
         ]
       end
 
       def setup(parser : OptionParser, flags : Flags) : Nil
         flags.on parser, "--request-id=ID", "Request id to create the fulfillment request from (required)"
         flags.on parser, "--reserved=N", "Reserved quantity from 1 to #{MAX_RESERVED_QUANTITY} (required)"
-        flags.on parser, "--printer-id=ID", "Printer id used for the test object (positive integer)"
+        flags.on parser, "--printer=ID|NAME", "Printer model id or case-insensitive name; a number is an id"
       end
 
       def run(options : Options, output : IO) : Int32
@@ -71,8 +74,8 @@ module Drar
           fields = {} of String => String | Int32 | Int64
           fields["request_id"] = positive_request_id(request)
           fields["reserved_quantity"] = reserved_quantity(quantity)
-          if options.flags.set?("printer-id")
-            fields["printer_id"] = positive_printer(options)
+          if options.flags.set?("printer")
+            fields["printer_id"] = printer_id(options)
           end
           return fields
         end
@@ -106,12 +109,27 @@ module Drar
         number
       end
 
-      private def positive_printer(options : Options) : Int64
-        raw = flag_value(options, "printer-id")
-        number = raw.to_i64?
-        raise UsageError.new("--printer-id needs a positive number") unless number && number > 0
+      private def printer_id(options : Options) : Int64
+        raw = flag_value(options, "printer")
+        if raw.matches?(ID)
+          number = raw.to_i64?
+          raise UsageError.new("--printer needs a positive number") unless number && number > 0
 
-        number
+          return number
+        end
+
+        wanted = raw.downcase
+        ids = options.client.printer_model_catalog.compact_map do |entry|
+          name = Fields.value(entry, "name")
+          next unless name && name.downcase == wanted
+
+          Fields.value(entry, "id")
+        end.uniq!
+
+        return ids.first.to_i64 if ids.size == 1
+        raise UsageError.new(%(--printer has no printer model "#{raw}")) if ids.empty?
+
+        raise UsageError.new(%(--printer "#{raw}" matches several printer models; pass the id))
       end
     end
 

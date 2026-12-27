@@ -1265,7 +1265,7 @@ module Drar
         "printed"               => "printed",
         "archived"              => "archived",
         "time_to_print"         => "time_to_print",
-        "printer_model_id"      => "printer_model_id",
+        "printer_id"            => "printer_id",
         "quality_check_comment" => "quality_check_comment",
       }
 
@@ -1477,7 +1477,7 @@ module Drar
           end
         end
 
-        {"time_to_print", "printer_model_id"}.each do |field|
+        {"time_to_print", "printer_id"}.each do |field|
           value = hash[field]?
           next unless value
           if fulfillment_request_integer(value).nil?
@@ -1569,7 +1569,7 @@ module Drar
 
       private def fulfillment_request_update_value(field : String, value : JSON::Any) : JSON::Any
         case field
-        when "reserved", "printed", "time_to_print", "printer_model_id"
+        when "reserved", "printed", "time_to_print", "printer_id"
           number = fulfillment_request_integer(value)
           return JSON::Any.new(number) unless number.nil?
         when "archived"

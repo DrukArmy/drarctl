@@ -155,11 +155,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `attach-image` to `upload` and `remove-image` to `remove`. The arguments,
   `--file` flag, output and behavior are unchanged, and there is no alias for
   the old names. `remove` is the counterpart of `upload`.
-- `fulfillment-requests create` takes `--request-id=ID` and `--printer-id=ID`
-  instead of `--request=ID` and `--printer=ID`, so flags that name one resource
-  by id consistently end in `-id`. Flags that accept a name or id
-  (`--manufacturer`, `--model`, `--filament-size`, `--type`) keep no `-id`
-  suffix, and commands acting on one record take `<id>` positionally.
+- Breaking: `fulfillment-requests create` uses `--printer=ID|NAME` instead of
+  `--printer-id=ID`, and `update` uses `--printer-model=ID|NAME` instead of
+  `--printer-model-id=ID`, resolving printer model names case-insensitively.
+  `update` sends `printer_id` to the API.
 - `printers list` takes `--manufacturer=ID|NAME`, and `--type` on `printers`
   and `printer-models` accepts a case-insensitive `FDM`/`SLA` or the type id
   `0`/`1`, like `printers create`. `printers list --type` is sent to

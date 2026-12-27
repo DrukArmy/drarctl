@@ -11,13 +11,16 @@ module Drar
       getter arity : Arity = Arity::One
       getter usage_arguments : String = "<id>"
 
+      # A numeric `--printer-model` value: an id, not a name.
+      ID = /\A[+-]?\d+\z/
+
       # The JSON field each flag sets, in request order.
       FIELDS = [
         {"reserved", "reserved"},
         {"printed", "printed"},
         {"archived", "archived"},
         {"time_to_print", "time-to-print"},
-        {"printer_model_id", "printer-model-id"},
+        {"printer_id", "printer-model"},
         {"touch", "touch"},
         {"quality_check_comment", "quality-check-comment"},
       ]
@@ -30,7 +33,8 @@ module Drar
       FIELD_FLAGS = FIELDS.to_h.merge({
         "reserved_quantity"   => "reserved",
         "fullfilled_quantity" => "printed",
-        "printer_id"          => "printer-model-id",
+        "printer_id"          => "printer-model",
+        "printer_model_id"    => "printer-model",
       })
 
       def examples : Array(String)
@@ -50,7 +54,7 @@ module Drar
         flags.on parser, "--printed=N", "Printed quantity (non-negative integer)"
         flags.on parser, "--archived [=BOOL]", "Archive the fulfillment request (true when passed alone)"
         flags.on parser, "--time-to-print=N", "Duration in minutes of printing a single test object (non-negative integer)"
-        flags.on parser, "--printer-model-id=ID", "Printer model id used for the test object (positive integer)"
+        flags.on parser, "--printer-model=ID|NAME", "Printer model id or case-insensitive name; a number is an id"
         flags.on parser, "--touch [=BOOL]", "Update the request even when nothing changed (true when passed alone)"
         flags.on parser, "--quality-check-comment=TEXT", "Pressman comment on the quality check (max #{QUALITY_CHECK_COMMENT_MAX} characters)"
       end
@@ -87,8 +91,8 @@ module Drar
         if options.flags.set?("time-to-print")
           fields["time_to_print"] = non_negative(options, "time-to-print")
         end
-        if options.flags.set?("printer-model-id")
-          fields["printer_model_id"] = positive(options, "printer-model-id")
+        if options.flags.set?("printer-model")
+          fields["printer_id"] = printer_model_id(options)
         end
         touch = boolean(options, "touch")
         fields["touch"] = touch unless touch.nil?
@@ -126,6 +130,29 @@ module Drar
         raise UsageError.new("--#{name} needs a positive number") unless number && number > 0
 
         number
+      end
+
+      private def printer_model_id(options : Options) : Int64
+        raw = value(options, "printer-model")
+        if raw.matches?(ID)
+          number = raw.to_i64?
+          raise UsageError.new("--printer-model needs a positive number") unless number && number > 0
+
+          return number
+        end
+
+        wanted = raw.downcase
+        ids = options.client.printer_model_catalog.compact_map do |entry|
+          name = Fields.value(entry, "name")
+          next unless name && name.downcase == wanted
+
+          Fields.value(entry, "id")
+        end.uniq!
+
+        return ids.first.to_i64 if ids.size == 1
+        raise UsageError.new(%(--printer-model has no printer model "#{raw}")) if ids.empty?
+
+        raise UsageError.new(%(--printer-model "#{raw}" matches several printer models; pass the id))
       end
 
       private def boolean(options : Options, name : String) : Bool?
