@@ -49,7 +49,7 @@ module Drar
         record.delete("print_details") if text_output
         if text_output
           record.delete("product")
-          record.delete("product_variant")
+          record.delete("variant")
           record.delete("pressman_images")
           record.delete("plastic_return")
           record.delete("printed")
@@ -212,9 +212,9 @@ module Drar
       private def prepare_product_variant(record : Record, data : JSON::Any) : Nil
         variant = Fields.node(data, "product_variant")
         if variant && (display = Fields.variant(variant))
-          record["product_variant"] = display
+          record["variant"] = display
         else
-          record.delete("product_variant")
+          record.delete("variant")
         end
       end
 
@@ -222,7 +222,7 @@ module Drar
         record.delete("options")
         return unless options
 
-        variant_key = record.has_key?("product_variant") ? "product_variant" : "product"
+        variant_key = record.has_key?("variant") ? "variant" : "product"
         ordered = Record.new
         inserted = false
         record.each do |key, value|

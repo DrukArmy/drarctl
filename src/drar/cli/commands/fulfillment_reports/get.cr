@@ -15,7 +15,7 @@ module Drar
         id = id_argument(options)
         json = options.client.fulfillment_report(id)
 
-        FulfillmentReportRecords.single(options.formatter, output, json)
+        FulfillmentReportRecords.single(options.client, options.formatter, output, json)
 
         EXIT_SUCCESS
       end
