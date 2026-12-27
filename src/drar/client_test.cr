@@ -3081,4 +3081,72 @@ class ClientTest < Minitest::Test
       assert_equal 5, stored["shipped"].as_i
     end
   end
+
+  private def seed_hideable_fulfillment_request(server : Drar::Fake::Server) : Nil
+    server.fulfillment_request_records.clear
+    server.fulfillment_request_records << JSON.parse(
+      %({"id": 10, "state": "approved", "request": {"id": 1, "product": {"name_uk": "Tourniquet"}}, "archived": false, "hidden": false, "reserved": 4, "printed": 2, "shipped": 1, "created_at": "2026-11-30T10:00:00Z", "updated_at": "2026-11-30T10:00:00Z"}),
+    )
+    server.fulfillment_report_records.clear
+    server.fulfillment_report_records << JSON.parse(
+      %({"id": 20, "fulfillment_request_id": 10, "hidden": false, "quantity_sent": 2, "created_at": "2026-11-30T12:00:00Z"}),
+    )
+    server.fulfillment_report_records << JSON.parse(
+      %({"id": 21, "fulfillment_request_id": 99, "hidden": false, "quantity_sent": 1, "created_at": "2026-11-30T12:00:00Z"}),
+    )
+  end
+
+  def test_hide_fulfillment_request_posts_no_body_and_returns_success
+    Drar::Fake::Server.run do |server|
+      seed_hideable_fulfillment_request(server)
+
+      hidden = server.client.hide_fulfillment_request(10)
+
+      call = server.calls.last
+      assert_equal "POST", call.method
+      assert_equal "/api/fulfillment_requests/10/hide", call.path
+      assert_nil call.body
+      assert_equal "Bearer #{server.access_token}", call.headers["Authorization"]?
+      assert_equal true, hidden["success"].as_bool
+      assert_equal true, server.fulfillment_request_records.first["hidden"].as_bool
+      report = server.fulfillment_report_records.find { |entry| entry["id"].as_i == 20 }.not_nil!
+      other = server.fulfillment_report_records.find { |entry| entry["id"].as_i == 21 }.not_nil!
+      assert_equal true, report["hidden"].as_bool
+      assert_equal false, other["hidden"].as_bool
+    end
+  end
+
+  def test_hide_fulfillment_request_accepts_string_and_int64_ids
+    Drar::Fake::Server.run do |server|
+      seed_hideable_fulfillment_request(server)
+      server.client.hide_fulfillment_request("10")
+
+      assert_equal "/api/fulfillment_requests/10/hide", server.calls.last.path
+    end
+
+    Drar::Fake::Server.run do |server|
+      seed_hideable_fulfillment_request(server)
+      server.client.hide_fulfillment_request(10_i64)
+
+      assert_equal "/api/fulfillment_requests/10/hide", server.calls.last.path
+    end
+  end
+
+  def test_hide_fulfillment_request_of_an_unknown_id_raises_client_error
+    Drar::Fake::Server.run do |server|
+      server.fulfillment_request_records.clear
+
+      error = assert_raises(Drar::ClientError) do
+        server.client.hide_fulfillment_request(999)
+      end
+
+      assert_instance_of Drar::ClientError, error
+      assert_equal 404, error.response.try(&.status_code)
+      body = JSON.parse(error.response.not_nil!.body)
+      assert_equal false, body["success"].as_bool
+      assert_equal "not_found", body["error"]["code"].as_s
+      assert_equal "Not Found", body["error"]["message"].as_s
+      assert_equal "/api/fulfillment_requests/999/hide", server.calls.last.path
+    end
+  end
 end

@@ -206,7 +206,7 @@ module Drar
 
       private def handle(context : HTTP::Server::Context) : Nil
         request = context.request
-        body = request.body.try(&.gets_to_end)
+        body = request.body.try(&.gets_to_end).presence
         calls << Call.new(request.method, request.path, request.query, request.headers, body)
         context.response.content_type = "application/json"
         copy_headers(context.response.headers, response_headers)
@@ -300,10 +300,8 @@ module Drar
           create_printer context, body
         elsif path == Client::FULFILLMENT_REQUESTS_PATH
           create_fulfillment_request context, body
-        elsif path.starts_with?("#{Client::FULFILLMENT_REQUESTS_PATH}/") && path.ends_with?("/cancel")
-          cancel_fulfillment_request context, path, body
-        elsif path.starts_with?("#{Client::FULFILLMENT_REQUESTS_PATH}/") && path.ends_with?("/restore")
-          restore_fulfillment_request context, path
+        elsif path.starts_with?("#{Client::FULFILLMENT_REQUESTS_PATH}/") && fulfillment_request_post_action?(context, path, body)
+          # handled above
         elsif path == Client::FULFILLMENT_REPORTS_PATH
           create_fulfillment_report context, body
         elsif path == Client::ATTACHMENTS_PATH
@@ -1423,6 +1421,41 @@ module Drar
         end
       end
 
+      # Dispatches the per-record POST actions on a fulfillment request so
+      # `post_route` stays below the cyclomatic-complexity limit.
+      private def fulfillment_request_post_action?(context : HTTP::Server::Context, path : String, body : String?) : Bool
+        if path.ends_with?("/cancel")
+          cancel_fulfillment_request context, path, body
+          true
+        elsif path.ends_with?("/restore")
+          restore_fulfillment_request context, path
+          true
+        elsif path.ends_with?("/hide")
+          hide_fulfillment_request context, path
+          true
+        else
+          false
+        end
+      end
+
+      # `POST /api/fulfillment_requests/:id/hide`: hides one request and all
+      # of its reports, answering `{"success": true}` like the API.
+      private def hide_fulfillment_request(context : HTTP::Server::Context, path : String) : Nil
+        id = path.lchop("#{Client::FULFILLMENT_REQUESTS_PATH}/").chomp("/hide")
+        record = fulfillment_request_records.find { |entry| entry["id"]?.try(&.as_i64?).to_s == id }
+        return error context, HTTP::Status::NOT_FOUND, "Not Found", code: "not_found" unless record
+
+        record.as_h["hidden"] = JSON::Any.new(true)
+        fulfillment_report_records.each do |report|
+          next unless report_fulfillment_request_id(report).to_s == id
+
+          report.as_h["hidden"] = JSON::Any.new(true)
+        end
+
+        context.response.status = HTTP::Status::CREATED
+        context.response.print({success: true}.to_json)
+      end
+
       # The states `POST /api/fulfillment_requests/:id/cancel` accepts.
       FULFILLMENT_REQUEST_CANCELABLE_STATES = %w[application accepted rejected]
 
@@ -2239,11 +2272,16 @@ module Drar
         }.to_json)
       end
 
-      private def error(context : HTTP::Server::Context, status : HTTP::Status, message : String) : Nil
+      private def error(
+        context : HTTP::Server::Context,
+        status : HTTP::Status,
+        message : String,
+        code : String = message,
+      ) : Nil
         context.response.status = status
         context.response.print({
           "success" => false,
-          "error"   => {"code" => message, "message" => message},
+          "error"   => {"code" => code, "message" => message},
         }.to_json)
       end
     end

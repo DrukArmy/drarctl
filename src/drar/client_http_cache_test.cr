@@ -765,4 +765,41 @@ class ClientHttpCacheTest < Minitest::Test
       assert_equal 2, calls(server, "/api/fulfillment_requests", method: "GET")
     end
   end
+
+  def test_hiding_a_fulfillment_request_invalidates_related_request_and_report_cache
+    Drar::Fake::Server.run do |server|
+      server.fulfillment_request_records.clear
+      server.fulfillment_request_records << JSON.parse(
+        %({"id": 10, "state": "approved", "request": {"id": 1, "product": {"name_uk": "Tourniquet"}}, "hidden": false, "reserved": 4, "printed": 2, "shipped": 1, "created_at": "2026-11-30T10:00:00Z", "updated_at": "2026-11-30T10:00:00Z"}),
+      )
+      server.fulfillment_report_records.clear
+      server.fulfillment_report_records << JSON.parse(
+        %({"id": 20, "fulfillment_request_id": 10, "hidden": false, "quantity_sent": 2, "created_at": "2026-11-30T12:00:00Z"}),
+      )
+      server.path_headers["/api/fulfillment_requests/10"] = cache_control("max-age=60")
+      server.path_headers["/api/fulfillment_requests"] = cache_control("max-age=60")
+      server.path_headers["/api/fulfillment_reports"] = cache_control("max-age=60")
+      api = client(server, cache)
+      filters = {"fulfillment_request_id" => "10"}
+
+      api.fulfillment_request(10)
+      api.fulfillment_requests
+      api.fulfillment_reports(filters: filters)
+      assert_equal 1, calls(server, "/api/fulfillment_requests/10", method: "GET")
+      assert_equal 1, calls(server, "/api/fulfillment_requests", method: "GET")
+      assert_equal 1, calls(server, "/api/fulfillment_reports", method: "GET")
+
+      hidden = api.hide_fulfillment_request(10)
+
+      assert_equal true, hidden["success"].as_bool
+
+      api.fulfillment_request(10)
+      api.fulfillment_requests
+      api.fulfillment_reports(filters: filters)
+
+      assert_equal 2, calls(server, "/api/fulfillment_requests/10", method: "GET")
+      assert_equal 2, calls(server, "/api/fulfillment_requests", method: "GET")
+      assert_equal 2, calls(server, "/api/fulfillment_reports", method: "GET")
+    end
+  end
 end

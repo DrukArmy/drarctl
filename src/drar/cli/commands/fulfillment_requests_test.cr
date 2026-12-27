@@ -6533,4 +6533,345 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
       end
     end
   end
+
+  def test_hide_help_names_the_argument_summary_and_yes_flag
+    code, output, error = run_cli(["fulfillment-requests", "hide", "--help"], no_env)
+
+    assert_equal 0, code
+    assert_empty error
+    assert_includes output, "Usage: drarctl fulfillment-requests hide <id> [flags]"
+    assert_includes output, "Hide a fulfillment request"
+    assert_includes output, "--yes"
+    assert_includes output, "Skip the confirmation prompt (for scripted runs)"
+  end
+
+  def test_the_resource_help_lists_hide
+    code, output, error = run_cli(["fulfillment-requests", "--help"], no_env)
+
+    assert_equal 0, code
+    assert_empty error
+    assert_includes output, "hide:"
+    assert_includes output, "Hide a fulfillment request"
+  end
+
+  def test_the_program_help_and_resource_summary_mention_hide
+    code, output, error = run_cli(["--help"], no_env)
+
+    assert_equal 0, code
+    assert_empty error
+    summary_line = output.lines.find(&.includes?("fulfillment-requests:"))
+    assert summary_line, "the program help does not list fulfillment-requests"
+    assert_match /hide/i, summary_line.not_nil!
+
+    code, output, error = run_cli(["fulfillment-requests", "--help"], no_env)
+
+    assert_equal 0, code
+    assert_empty error
+    first_line = output.lines.find { |line| !line.strip.empty? }
+    assert first_line, "the resource help has no summary line"
+    assert_match /hide/i, first_line.not_nil!
+  end
+
+  def test_hide_needs_one_argument
+    code, output, error = run_cli(["fulfillment-requests", "hide"], no_env)
+
+    assert_equal 2, code
+    assert_empty output
+    assert_match "fulfillment-requests hide needs one argument", error
+  end
+
+  def test_hide_takes_one_argument
+    code, output, error = run_cli(["fulfillment-requests", "hide", "10", "11"], no_env)
+
+    assert_equal 2, code
+    assert_empty output
+    assert_match "fulfillment-requests hide takes one argument", error
+  end
+
+  def test_hide_refuses_an_id_that_is_not_a_positive_number_before_the_api_call
+    ["0", "-1", "abc", "1.5"].each do |id|
+      with_server do |server|
+        code, output, error = run_cli(
+          ["fulfillment-requests", "hide", "--", id],
+          api_env(server),
+          input: IO::Memory.new("CONFIRM\n"),
+        )
+
+        assert_equal 2, code
+        assert_empty output
+        assert_equal "drarctl: fulfillment-requests hide id needs a positive number\n", error
+        assert_empty server.calls
+      end
+    end
+  end
+
+  def test_hide_with_confirmation_sends_post_and_writes_warning_and_record
+    with_server do |server|
+      server.fulfillment_request_records.clear
+      server.fulfillment_request_records << JSON.parse(
+        %({"id": 10, "state": "approved", "request": {"id": 1, "product": {"name_uk": "Tourniquet"}}, "hidden": false, "reserved": 4, "printed": 2, "shipped": 1, "created_at": "2026-11-30T10:00:00Z", "updated_at": "2026-11-30T10:00:00Z"}),
+      )
+      server.fulfillment_report_records.clear
+      server.fulfillment_report_records << JSON.parse(
+        %({"id": 20, "fulfillment_request_id": 10, "hidden": false, "quantity_sent": 2, "created_at": "2026-11-30T12:00:00Z"}),
+      )
+
+      code, output, error = run_cli(
+        ["fulfillment-requests", "hide", "10"],
+        api_env(server),
+        input: IO::Memory.new("CONFIRM\n"),
+      )
+
+      expected_warning = "WARNING! HIDING AFFECTS YOUR STATISTICS\n" \
+                         "If you hide a task, all your kilograms and everything you printed for the army disappear from your profile: hidden reports are not counted in the statistics.\n" \
+                         "Clicked by accident? Contact support and we will restore all your data.\n" \
+                         "Type \"CONFIRM\" to confirm: "
+      expected_output = "id      10\n" \
+                        "hidden  true\n"
+
+      assert_equal 0, code
+      assert_equal expected_output, output
+      assert_equal expected_warning, error
+      assert_equal 1, server.calls.size
+      call = server.calls.last
+      assert_equal "POST", call.method
+      assert_equal "/api/fulfillment_requests/10/hide", call.path
+      assert_nil call.body
+      assert_equal "Bearer #{server.access_token}", call.headers["Authorization"]?
+    end
+  end
+
+  def test_hide_with_yes_skips_prompt_but_still_warns_and_sends_post
+    with_server do |server|
+      server.fulfillment_request_records.clear
+      server.fulfillment_request_records << JSON.parse(
+        %({"id": 10, "state": "approved", "request": {"id": 1, "product": {"name_uk": "Tourniquet"}}, "hidden": false, "reserved": 4, "printed": 2, "shipped": 1, "created_at": "2026-11-30T10:00:00Z", "updated_at": "2026-11-30T10:00:00Z"}),
+      )
+
+      code, output, error = run_cli(
+        ["fulfillment-requests", "hide", "10", "--yes"],
+        api_env(server),
+        input: IO::Memory.new(""),
+      )
+
+      expected_warning = "WARNING! HIDING AFFECTS YOUR STATISTICS\n" \
+                         "If you hide a task, all your kilograms and everything you printed for the army disappear from your profile: hidden reports are not counted in the statistics.\n" \
+                         "Clicked by accident? Contact support and we will restore all your data.\n"
+      expected_output = "id      10\n" \
+                        "hidden  true\n"
+
+      assert_equal 0, code
+      assert_equal expected_output, output
+      assert_equal expected_warning, error
+      assert_equal 1, server.calls.size
+      call = server.calls.last
+      assert_equal "POST", call.method
+      assert_equal "/api/fulfillment_requests/10/hide", call.path
+      assert_nil call.body
+    end
+  end
+
+  def test_hide_aborts_on_wrong_confirmation_without_api_call
+    ["\n", "confirm\n", "yes\n", "CONFIRMATION\n", " CONFIRM \n"].each do |answer|
+      with_server do |server|
+        server.fulfillment_request_records.clear
+        server.fulfillment_request_records << JSON.parse(
+          %({"id": 10, "state": "approved", "request": {"id": 1}, "hidden": false, "created_at": "2026-11-30T10:00:00Z"}),
+        )
+
+        code, output, error = run_cli(
+          ["fulfillment-requests", "hide", "10"],
+          api_env(server),
+          input: IO::Memory.new(answer),
+        )
+
+        assert_equal 1, code, answer
+        assert_empty output, answer
+        assert_includes error, "WARNING! HIDING AFFECTS YOUR STATISTICS", answer
+        assert_includes error, "Type \"CONFIRM\" to confirm: ", answer
+        assert_includes error, "aborted", answer
+        assert_empty server.calls, answer
+      end
+    end
+  end
+
+  def test_hide_aborts_on_eof_without_api_call
+    with_server do |server|
+      server.fulfillment_request_records.clear
+      server.fulfillment_request_records << JSON.parse(
+        %({"id": 10, "state": "approved", "request": {"id": 1}, "hidden": false, "created_at": "2026-11-30T10:00:00Z"}),
+      )
+
+      code, output, error = run_cli(
+        ["fulfillment-requests", "hide", "10"],
+        api_env(server),
+        input: IO::Memory.new(""),
+      )
+
+      assert_equal 1, code
+      assert_empty output
+      assert_includes error, "WARNING! HIDING AFFECTS YOUR STATISTICS"
+      assert_includes error, "Type \"CONFIRM\" to confirm: "
+      assert_includes error, "aborted"
+      assert_empty server.calls
+    end
+  end
+
+  def test_hide_in_json_prints_warning_to_stderr_and_payload_to_stdout
+    with_server do |server|
+      server.fulfillment_request_records.clear
+      server.fulfillment_request_records << JSON.parse(
+        %({"id": 10, "state": "approved", "request": {"id": 1}, "hidden": false, "created_at": "2026-11-30T10:00:00Z"}),
+      )
+
+      code, output, error = run_cli(
+        ["fulfillment-requests", "hide", "10", "--format=json", "--yes"],
+        api_env(server),
+      )
+      parsed = JSON.parse(output)
+
+      assert_equal 0, code
+      assert_equal "10", parsed["id"].as_s
+      assert_equal "true", parsed["hidden"].as_s
+      assert_equal "WARNING! HIDING AFFECTS YOUR STATISTICS\n" \
+                   "If you hide a task, all your kilograms and everything you printed for the army disappear from your profile: hidden reports are not counted in the statistics.\n" \
+                   "Clicked by accident? Contact support and we will restore all your data.\n", error
+    end
+  end
+
+  def test_hide_in_markdown_prints_warning_to_stderr_and_table_to_stdout
+    with_server do |server|
+      server.fulfillment_request_records.clear
+      server.fulfillment_request_records << JSON.parse(
+        %({"id": 10, "state": "approved", "request": {"id": 1}, "hidden": false, "created_at": "2026-11-30T10:00:00Z"}),
+      )
+
+      code, output, error = run_cli(
+        ["fulfillment-requests", "hide", "10", "--format=markdown", "--yes"],
+        api_env(server),
+      )
+
+      expected = <<-MARKDOWN
+        | id  | hidden |
+        | --- | ------ |
+        | 10  | true   |
+        MARKDOWN
+
+      assert_equal 0, code
+      assert_equal "#{expected}\n", output
+      assert_equal "WARNING! HIDING AFFECTS YOUR STATISTICS\n" \
+                   "If you hide a task, all your kilograms and everything you printed for the army disappear from your profile: hidden reports are not counted in the statistics.\n" \
+                   "Clicked by accident? Contact support and we will restore all your data.\n", error
+    end
+  end
+
+  def test_hide_without_credentials_exits_four
+    with_server do |server|
+      code, output, error = run_cli(
+        ["fulfillment-requests", "hide", "10", "--yes"],
+        signed_out_env(server),
+      )
+
+      assert_equal 4, code
+      assert_empty output
+      assert_includes error, "drarctl auth login"
+      assert_empty server.calls
+    end
+  end
+
+  def test_hide_with_a_refused_token_exits_four
+    with_server do |server|
+      code, output, error = run_cli(
+        ["fulfillment-requests", "hide", "10", "--yes"],
+        api_env(server, "not-the-token"),
+      )
+
+      assert_equal 4, code
+      assert_empty output
+      assert_includes error, "refused the credentials"
+      assert_includes error, server.api_url
+    end
+  end
+
+  def test_hide_of_an_unknown_fulfillment_request_is_a_failure
+    with_server do |server|
+      server.fulfillment_request_records.clear
+
+      code, output, error = run_cli(
+        ["fulfillment-requests", "hide", "999", "--yes"],
+        api_env(server),
+      )
+
+      assert_equal 1, code
+      assert_empty output
+      assert_includes error, "Not Found"
+      assert_includes error, "WARNING! HIDING AFFECTS YOUR STATISTICS"
+      assert_includes error, "404"
+      assert_includes error, "Not Found"
+      assert_includes error, "manage:requests"
+      assert_includes error, "drarctl auth login"
+    end
+  end
+
+  def test_hide_404_explains_the_missing_record_and_the_write_scope
+    with_server do |server|
+      server.path_failures["/api/fulfillment_requests/10/hide"] = {
+        HTTP::Status::NOT_FOUND,
+        %({"success":false,"error":{"code":"not_found","message":"Not Found"}}),
+      }
+
+      code, output, error = run_cli(
+        ["fulfillment-requests", "hide", "10", "--yes"],
+        api_env(server),
+      )
+
+      assert_equal 1, code
+      assert_empty output
+      assert_includes error, "404"
+      assert_includes error, "Not Found"
+      assert_includes error, "manage:requests"
+      assert_includes error, "drarctl auth login"
+    end
+  end
+
+  def test_hide_404_with_insufficient_scope_payload_explains_the_write_scope
+    with_server do |server|
+      server.path_failures["/api/fulfillment_requests/10/hide"] = {
+        HTTP::Status::NOT_FOUND,
+        %({"success":false,"error":{"code":"insufficient_scope","message":"Insufficient Scope","required_scope":"manage:requests"}}),
+      }
+
+      code, output, error = run_cli(
+        ["fulfillment-requests", "hide", "10", "--yes"],
+        api_env(server),
+      )
+
+      assert_equal 1, code
+      assert_empty output
+      assert_includes error, "404"
+      assert_includes error, "Insufficient Scope"
+      assert_includes error, "manage:requests"
+      assert_includes error, "drarctl auth login"
+    end
+  end
+
+  def test_hide_non_404_api_error_does_not_hint_at_the_manage_requests_scope
+    with_server do |server|
+      server.path_failures["/api/fulfillment_requests/10/hide"] = {
+        HTTP::Status::INTERNAL_SERVER_ERROR,
+        %({"success":false,"error":{"code":"failure","message":"the API refused the request"}}),
+      }
+
+      code, output, error = run_cli(
+        ["fulfillment-requests", "hide", "10", "--yes"],
+        api_env(server),
+      )
+
+      assert_equal 1, code
+      assert_empty output
+      assert_includes error, "the API refused the request"
+      refute_includes error, "manage:requests"
+      refute_includes error, "drarctl auth login"
+    end
+  end
 end

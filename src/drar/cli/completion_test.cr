@@ -65,6 +65,7 @@ class CLICompletionTest < Minitest::Test
     assert_mentions body, "update"
     assert_mentions body, "delete"
     assert_mentions body, "cancel"
+    assert_mentions body, "hide"
     assert_mentions body, "archive"
     assert_mentions body, "upload"
     assert_mentions body, "remove"
@@ -103,6 +104,7 @@ class CLICompletionTest < Minitest::Test
     assert_includes body, "--no-color"
     assert_includes body, "--verbose"
     assert_includes body, "--insecure"
+    assert_includes body, "--yes"
     assert_includes body, "--help"
     assert_includes body, "--version"
   end
@@ -122,6 +124,7 @@ class CLICompletionTest < Minitest::Test
     assert_includes body, "-l no-color"
     assert_includes body, "-l verbose"
     assert_includes body, "-l insecure"
+    assert_includes body, "-l yes"
     assert_includes body, "-l help"
     assert_includes body, "-s h"
     assert_includes body, "-l version"

@@ -760,6 +760,15 @@ module Drar
       value.as_s?.try(&.to_i64?)
     end
 
+    # `POST /api/fulfillment_requests/:id/hide`: hides one fulfillment request
+    # and its reports. Can be undone only by support.
+    def hide_fulfillment_request(id : String | Int32) : JSON::Any
+      endpoint = "#{FULFILLMENT_REQUESTS_PATH}/#{URI.encode_path_segment(id.to_s)}/hide"
+      result = JSON.parse(auth_request("POST", endpoint).body)
+      invalidate_cache(FULFILLMENT_REPORTS_PATH)
+      result
+    end
+
     # `POST /api/attachments`: uploads a local image or video as the
     # fulfillment request's quality check.
     def attach_fulfillment_request_image(id : String | Int32, path : String) : JSON::Any

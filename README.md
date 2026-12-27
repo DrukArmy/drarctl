@@ -161,6 +161,7 @@ drarctl fulfillment-requests update <id> [--reserved=N] [--printed=N]
     [--archived[=BOOL]] [--time-to-print=N] [--printer-model=ID|NAME]
     [--touch[=BOOL]] [--quality-check-comment=TEXT]
 drarctl fulfillment-requests cancel <id> [--archived[=BOOL]]
+drarctl fulfillment-requests hide <id> [--yes]
 drarctl fulfillment-requests archive <id>
 drarctl fulfillment-requests unarchive <id>
 drarctl fulfillment-requests upload <id> --file=PATH
@@ -214,7 +215,7 @@ drarctl notifications read <id>
 ```
 
 Commands that act on one record take its id as a positional `<id>`: `get`,
-`update`, `delete`, `cancel`, `archive`, `unarchive`, `like`, `dislike` and
+`update`, `delete`, `cancel`, `hide`, `archive`, `unarchive`, `like`, `dislike` and
 `read`. Flags
 that name a resource by id end in `-id` and accept only an id: `--client-id`,
 `--request-id`, `--printer=ID|NAME`, `--printer-model=ID|NAME`,
@@ -454,7 +455,8 @@ state that cannot be cancelled, or the missing scope.
 request cancels it, resets its reserved, printed and shipped quantities to the
 shipped quantity, and turns it
 `fulfilled` instead when the shipped quantity covers a positive reserved
-quantity. Terminal states keep their state.
+quantity. Terminal states keep their state. `update --archived=false` only
+clears the flag; it does not restore a cancelled request.
 `fulfillment-requests unarchive <id>` restores a cancelled fulfillment request
 the way the web app's "Return to work" action does. It posts an empty body to
 `/api/fulfillment_requests/<id>/restore`, which clears `archived`, moves the
@@ -468,6 +470,15 @@ account's request, a different state or a session without that scope. The
 follow-up update can fulfill the request when the shipped quantity covers the
 reserved quantity. `update --archived=false` only clears the flag; it does not
 restore a cancelled request.
+`fulfillment-requests hide <id>` hides one fulfillment request and its
+reports (scope `manage:requests`) and prints `id` and `hidden: true`. It first
+prints the web app's statistics warning on stderr and asks you to type
+`CONFIRM` on stdin; pass `--yes` to skip the prompt in scripts, after reading
+the warning. A wrong phrase or no input aborts without an API call. Hiding
+removes the printed weight from the account's statistics and cannot be undone
+by the CLI: only support can restore the data. A `404` explains that the
+request may be missing, belong to another account, or lack `manage:requests`,
+and how to sign in again.
 `fulfillment-requests upload <id> --file=PATH` uploads one quality check
 image, video or audio file as a multipart attachment and prints the created
 attachment record. Run it once per file. It accepts the API's image, video and

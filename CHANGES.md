@@ -56,6 +56,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `fulfillment-requests cancel <id>` cancels a fulfillment request, optionally
   archiving it (scope `manage:requests`), and prints the cancelled curated
   record.
+- `fulfillment-requests hide <id>` hides one fulfillment request and its
+  reports (scope `manage:requests`), printing the web app's statistics warning
+  and requiring `CONFIRM` on stdin before sending the request (`--yes` skips
+  the prompt for scripted runs). Hiding affects the account's statistics and
+  can be restored only by support.
 - `fulfillment-requests archive <id>` archives a fulfillment request
   (scope `manage:requests`) and prints the updated curated record. Archiving an
   active request cancels it and resets its quantities to the shipped quantity,
