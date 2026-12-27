@@ -2807,4 +2807,278 @@ class ClientTest < Minitest::Test
       end
     end
   end
+
+  private def seed_unarchivable_fulfillment_request(
+    server : Drar::Fake::Server,
+    id : Int32 = 10,
+    state : String = "cancelled",
+    archived : Bool = true,
+    shipped : Int32 = 5,
+    request_json : String = %({"id": 1, "product": {"name_uk": "Tourniquet"}, "minimal_fulfillment_quantity": 3}),
+    extra_json : String = %("quality_check_passed": true),
+  ) : Nil
+    extra = extra_json.empty? ? "" : ", #{extra_json}"
+    server.fulfillment_request_records.clear
+    server.fulfillment_request_records << JSON.parse(
+      %({"id": #{id}, "state": "#{state}", "request": #{request_json}, "archived": #{archived}, "reserved": 1, "printed": 1, "shipped": #{shipped}#{extra}, "created_at": "2026-11-30T10:00:00Z", "updated_at": "2026-11-30T10:00:00Z"}),
+    )
+  end
+
+  def test_unarchive_fulfillment_request_restores_then_reserves_shipped_plus_minimal
+    Drar::Fake::Server.run do |server|
+      seed_unarchivable_fulfillment_request(server)
+
+      updated = server.client.unarchive_fulfillment_request(10)
+
+      assert_equal 2, server.calls.size
+      restore = server.calls[0]
+      assert_equal "POST", restore.method
+      assert_equal "/api/fulfillment_requests/10/restore", restore.path
+      assert_equal "Bearer fake-access-token", restore.headers["Authorization"]?
+      assert_equal "{}", restore.body
+      put = server.calls[1]
+      assert_equal "PUT", put.method
+      assert_equal "/api/fulfillment_requests/10", put.path
+      assert_equal "Bearer fake-access-token", put.headers["Authorization"]?
+      assert_equal %({"reserved":8}), put.body
+
+      stored = server.fulfillment_request_records.first
+      [updated, stored].each do |record|
+        assert_equal 10, record["id"].as_i
+        assert_equal "accepted", record["state"].as_s
+        assert_equal false, record["archived"].as_bool
+        assert_equal 8, record["reserved"].as_i
+        assert_equal 5, record["printed"].as_i
+        assert_equal 5, record["shipped"].as_i
+        assert_equal "2026-11-30T10:00:00Z", record["created_at"].as_s
+        refute_equal "2026-11-30T10:00:00Z", record["updated_at"].as_s
+        Time.parse_rfc3339(record["updated_at"].as_s)
+      end
+      assert_equal updated["updated_at"].as_s, stored["updated_at"].as_s
+    end
+  end
+
+  def test_unarchive_fulfillment_request_restores_to_application_without_passed_quality_check
+    [{false, %("quality_check_passed": false)}, {nil, ""}].each do |passed, extra_json|
+      Drar::Fake::Server.run do |server|
+        seed_unarchivable_fulfillment_request(server, extra_json: extra_json)
+
+        updated = server.client.unarchive_fulfillment_request(10)
+
+        assert_equal "application", updated["state"].as_s, passed.to_s
+        assert_equal "application", server.fulfillment_request_records.first["state"].as_s, passed.to_s
+        assert_equal 8, updated["reserved"].as_i, passed.to_s
+        assert_equal 5, updated["printed"].as_i, passed.to_s
+        assert_equal 5, updated["shipped"].as_i, passed.to_s
+      end
+    end
+  end
+
+  def test_unarchive_fulfillment_request_treats_missing_or_null_minimal_as_zero
+    [
+      %({"id": 1, "product": {"name_uk": "Tourniquet"}}),
+      %({"id": 1, "product": {"name_uk": "Tourniquet"}, "minimal_fulfillment_quantity": null}),
+    ].each do |request_json|
+      Drar::Fake::Server.run do |server|
+        seed_unarchivable_fulfillment_request(server, request_json: request_json)
+
+        updated = server.client.unarchive_fulfillment_request(10)
+
+        assert_equal %({"reserved":5}), server.calls[1].body, request_json
+        assert_equal 5, updated["reserved"].as_i, request_json
+        assert_equal 5, updated["printed"].as_i, request_json
+        assert_equal 5, updated["shipped"].as_i, request_json
+        stored = server.fulfillment_request_records.first
+        assert_equal 5, stored["reserved"].as_i, request_json
+        assert_equal 5, stored["printed"].as_i, request_json
+        assert_equal 5, stored["shipped"].as_i, request_json
+      end
+    end
+  end
+
+  def test_unarchive_fulfillment_request_clamps_negative_minimal_to_zero
+    Drar::Fake::Server.run do |server|
+      seed_unarchivable_fulfillment_request(
+        server,
+        request_json: %({"id": 1, "product": {"name_uk": "Tourniquet"}, "minimal_fulfillment_quantity": -4}),
+      )
+
+      updated = server.client.unarchive_fulfillment_request(10)
+
+      assert_equal %({"reserved":5}), server.calls[1].body
+      assert_equal 5, updated["reserved"].as_i
+      assert_equal 5, updated["printed"].as_i
+      assert_equal 5, updated["shipped"].as_i
+      stored = server.fulfillment_request_records.first
+      assert_equal 5, stored["reserved"].as_i
+      assert_equal 5, stored["printed"].as_i
+      assert_equal 5, stored["shipped"].as_i
+    end
+  end
+
+  def test_unarchive_fulfillment_request_accepts_numeric_string_minimal
+    Drar::Fake::Server.run do |server|
+      seed_unarchivable_fulfillment_request(
+        server,
+        request_json: %({"id": 1, "product": {"name_uk": "Tourniquet"}, "minimal_fulfillment_quantity": "3"}),
+      )
+
+      updated = server.client.unarchive_fulfillment_request(10)
+
+      assert_equal %({"reserved":8}), server.calls[1].body
+      assert_equal 8, updated["reserved"].as_i
+      assert_equal 5, updated["printed"].as_i
+      assert_equal 5, updated["shipped"].as_i
+    end
+  end
+
+  def test_unarchive_fulfillment_request_treats_missing_shipped_as_zero
+    Drar::Fake::Server.run do |server|
+      server.fulfillment_request_records.clear
+      server.fulfillment_request_records << JSON.parse(
+        %({"id": 10, "state": "cancelled", "request": {"id": 1, "minimal_fulfillment_quantity": 3}, "archived": true, "quality_check_passed": true, "reserved": 1, "printed": 1, "created_at": "2026-11-30T10:00:00Z", "updated_at": "2026-11-30T10:00:00Z"}),
+      )
+
+      updated = server.client.unarchive_fulfillment_request(10)
+
+      assert_equal %({"reserved":3}), server.calls[1].body
+      assert_equal 3, updated["reserved"].as_i
+      assert_equal 0, updated["printed"].as_i
+    end
+  end
+
+  def test_unarchive_fulfillment_request_accepts_a_string_id
+    Drar::Fake::Server.run do |server|
+      seed_unarchivable_fulfillment_request(server)
+
+      updated = server.client.unarchive_fulfillment_request("10")
+
+      assert_equal "/api/fulfillment_requests/10/restore", server.calls[0].path
+      assert_equal "/api/fulfillment_requests/10", server.calls[1].path
+      assert_equal "accepted", updated["state"].as_s
+      assert_equal 8, updated["reserved"].as_i
+      assert_equal 5, updated["shipped"].as_i
+    end
+  end
+
+  def test_unarchive_fulfillment_request_of_an_unknown_id_raises_client_error
+    Drar::Fake::Server.run do |server|
+      server.fulfillment_request_records.clear
+
+      error = assert_raises(Drar::ClientError) do
+        server.client.unarchive_fulfillment_request(999)
+      end
+
+      assert_instance_of Drar::ClientError, error
+      assert_equal 404, error.response.try(&.status_code)
+      assert_match "unknown record", error.message.to_s
+      assert_equal 1, server.calls.size
+      restore = server.calls.first
+      assert_equal "POST", restore.method
+      assert_equal "/api/fulfillment_requests/999/restore", restore.path
+      assert_equal "{}", restore.body
+      refute server.calls.any? { |call| call.method == "PUT" }
+      assert_empty server.fulfillment_request_records
+    end
+  end
+
+  def test_unarchive_fulfillment_request_of_a_disallowed_state_raises_client_error_without_put
+    ["application", "accepted", "fulfilled", "rejected"].each do |state|
+      Drar::Fake::Server.run do |server|
+        seed_unarchivable_fulfillment_request(server, state: state)
+        before = server.fulfillment_request_records.first.to_json
+
+        error = assert_raises(Drar::ClientError) do
+          server.client.unarchive_fulfillment_request(10)
+        end
+
+        assert_instance_of Drar::ClientError, error
+        assert_equal 404, error.response.try(&.status_code), state
+        assert_match "unknown record", error.message.to_s, state
+        assert_equal 1, server.calls.size, state
+        restore = server.calls.first
+        assert_equal "POST", restore.method, state
+        assert_equal "/api/fulfillment_requests/10/restore", restore.path, state
+        assert_equal "{}", restore.body, state
+        refute server.calls.any? { |call| call.method == "PUT" }, state
+        assert_equal before, server.fulfillment_request_records.first.to_json, state
+      end
+    end
+  end
+
+  def test_unarchive_fulfillment_request_allows_a_cancelled_non_archived_record
+    Drar::Fake::Server.run do |server|
+      seed_unarchivable_fulfillment_request(server, archived: false)
+
+      updated = server.client.unarchive_fulfillment_request(10)
+
+      assert_equal 2, server.calls.size
+      assert_equal "accepted", updated["state"].as_s
+      assert_equal false, updated["archived"].as_bool
+      assert_equal 8, updated["reserved"].as_i
+      assert_equal 5, updated["printed"].as_i
+      assert_equal 5, updated["shipped"].as_i
+      stored = server.fulfillment_request_records.first
+      assert_equal "accepted", stored["state"].as_s
+      assert_equal false, stored["archived"].as_bool
+      assert_equal 8, stored["reserved"].as_i
+    end
+  end
+
+  def test_fake_server_answers_201_created_for_a_restored_fulfillment_request
+    Drar::Fake::Server.run do |server|
+      seed_unarchivable_fulfillment_request(server)
+      before_updated_at = server.fulfillment_request_records.first["updated_at"].as_s
+
+      response = server.client.auth_request(
+        "POST",
+        "/api/fulfillment_requests/10/restore",
+        json: "{}",
+      )
+
+      assert_equal 201, response.status_code
+      restored = JSON.parse(response.body)
+      assert_equal 10, restored["id"].as_i
+      assert_equal "accepted", restored["state"].as_s
+      assert_equal false, restored["archived"].as_bool
+      assert_equal 5, restored["reserved"].as_i
+      assert_equal 5, restored["printed"].as_i
+      assert_equal 5, restored["reserved_quantity"].as_i
+      assert_equal 5, restored["fullfilled_quantity"].as_i
+      assert_equal 5, restored["shipped"].as_i
+      assert_equal "2026-11-30T10:00:00Z", restored["created_at"].as_s
+      refute_equal before_updated_at, restored["updated_at"].as_s
+      Time.parse_rfc3339(restored["updated_at"].as_s)
+      assert_equal restored["updated_at"].as_s, server.fulfillment_request_records.first["updated_at"].as_s
+      assert_equal 1, server.calls.size
+      assert_equal "POST", server.calls.first.method
+      assert_equal "/api/fulfillment_requests/10/restore", server.calls.first.path
+    end
+  end
+
+  def test_restore_fulfillment_request_only_posts_restore
+    Drar::Fake::Server.run do |server|
+      seed_unarchivable_fulfillment_request(server)
+
+      restored = server.client.restore_fulfillment_request(10)
+
+      assert_equal 1, server.calls.size
+      call = server.calls.first
+      assert_equal "POST", call.method
+      assert_equal "/api/fulfillment_requests/10/restore", call.path
+      assert_equal "Bearer fake-access-token", call.headers["Authorization"]?
+      assert_equal "{}", call.body
+      assert_equal "accepted", restored["state"].as_s
+      assert_equal false, restored["archived"].as_bool
+      assert_equal 5, restored["reserved"].as_i
+      assert_equal 5, restored["printed"].as_i
+      assert_equal 5, restored["shipped"].as_i
+      stored = server.fulfillment_request_records.first
+      assert_equal "accepted", stored["state"].as_s
+      assert_equal false, stored["archived"].as_bool
+      assert_equal 5, stored["reserved"].as_i
+      assert_equal 5, stored["printed"].as_i
+      assert_equal 5, stored["shipped"].as_i
+    end
+  end
 end

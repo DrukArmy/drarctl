@@ -302,6 +302,8 @@ module Drar
           create_fulfillment_request context, body
         elsif path.starts_with?("#{Client::FULFILLMENT_REQUESTS_PATH}/") && path.ends_with?("/cancel")
           cancel_fulfillment_request context, path, body
+        elsif path.starts_with?("#{Client::FULFILLMENT_REQUESTS_PATH}/") && path.ends_with?("/restore")
+          restore_fulfillment_request context, path
         elsif path == Client::FULFILLMENT_REPORTS_PATH
           create_fulfillment_report context, body
         elsif path == Client::ATTACHMENTS_PATH
@@ -1472,6 +1474,38 @@ module Drar
         write_fulfillment_request(context, record)
       end
 
+      # The states `POST /api/fulfillment_requests/:id/restore` accepts.
+      FULFILLMENT_REQUEST_RESTORABLE_STATES = %w[cancelled]
+
+      # `POST /api/fulfillment_requests/:id/restore`: restores one cancelled
+      # request and resets its counters to the shipped quantity.
+      private def restore_fulfillment_request(context : HTTP::Server::Context, path : String) : Nil
+        id = path.lchop("#{Client::FULFILLMENT_REQUESTS_PATH}/").chomp("/restore")
+        record = fulfillment_request_records.find { |entry| entry["id"]?.try(&.as_i64?).to_s == id }
+        state = record.try(&.["state"]?).try(&.as_s?)
+        unless record && state && FULFILLMENT_REQUEST_RESTORABLE_STATES.includes?(state)
+          return error context, HTTP::Status::NOT_FOUND, "unknown record"
+        end
+
+        target = record.as_h
+        shipped = if raw = target["shipped"]?
+                    fulfillment_request_integer(raw) || 0_i64
+                  else
+                    0_i64
+                  end
+        passed = target["quality_check_passed"]?.try(&.as_bool?) || false
+        target["state"] = JSON::Any.new(passed ? "accepted" : "application")
+        target["archived"] = JSON::Any.new(false)
+        target["reserved"] = JSON::Any.new(shipped)
+        target["printed"] = JSON::Any.new(shipped)
+        target["reserved_quantity"] = JSON::Any.new(shipped)
+        target["fullfilled_quantity"] = JSON::Any.new(shipped)
+        target["updated_at"] = JSON::Any.new(Time.utc.to_rfc3339)
+
+        context.response.status = HTTP::Status::CREATED
+        write_fulfillment_request(context, record)
+      end
+
       private def update_fulfillment_request(context : HTTP::Server::Context, path : String, body : String?) : Nil
         id = path.lchop("#{Client::FULFILLMENT_REQUESTS_PATH}/")
         record = fulfillment_request_records.find { |entry| entry["id"]?.try(&.as_i64?).to_s == id }
@@ -1566,7 +1600,9 @@ module Drar
         fields.each do |field, key|
           value = hash[field]?
           next unless value
-          target[key] = fulfillment_request_update_value(field, value)
+          updated = fulfillment_request_update_value(field, value)
+          target[key] = updated
+          sync_fulfillment_request_counter_alias(target, field, updated)
         end
         sync_fulfillment_request_state(target)
         target["updated_at"] = JSON::Any.new(Time.utc.to_rfc3339)
@@ -1588,6 +1624,17 @@ module Drar
         end
       end
 
+      private def sync_fulfillment_request_counter_alias(
+        target : Hash(String, JSON::Any),
+        field : String,
+        value : JSON::Any,
+      ) : Nil
+        case field
+        when "reserved" then target["reserved_quantity"] = value
+        when "printed"  then target["fullfilled_quantity"] = value
+        end
+      end
+
       private def set_fulfillment_request_state(
         target : Hash(String, JSON::Any),
         state : String,
@@ -1597,6 +1644,8 @@ module Drar
         target["reserved"] = JSON::Any.new(shipped)
         target["printed"] = JSON::Any.new(shipped)
         target["shipped"] = JSON::Any.new(shipped)
+        target["reserved_quantity"] = JSON::Any.new(shipped)
+        target["fullfilled_quantity"] = JSON::Any.new(shipped)
       end
 
       private def fulfillment_request_update_value(field : String, value : JSON::Any) : JSON::Any

@@ -6176,4 +6176,361 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
       assert_includes error, server.api_url
     end
   end
+
+  private def seed_unarchivable_fulfillment_request(
+    server : Drar::Fake::Server,
+    id : Int32 = 10,
+    state : String = "cancelled",
+    archived : Bool = true,
+  ) : Nil
+    server.fulfillment_request_records.clear
+    server.fulfillment_report_records.clear
+    server.fulfillment_request_records << JSON.parse(
+      %({"id": #{id}, "state": "#{state}", "request": {"id": 1, "product": {"name_uk": "Tourniquet"}, "minimal_fulfillment_quantity": 3}, "archived": #{archived}, "reserved": 1, "printed": 1, "shipped": 5, "quality_check_passed": true, "created_at": "2026-11-30T10:00:00Z", "updated_at": "2026-11-30T10:00:00Z"}),
+    )
+  end
+
+  def test_unarchive_is_registered_with_one_argument_summary_and_usage
+    command = Drar::CLI::COMMANDS.find do |candidate|
+      candidate.resource == "fulfillment-requests" && candidate.action == "unarchive"
+    end
+
+    refute_nil command
+    assert_equal "fulfillment-requests", command.not_nil!.resource
+    assert_equal "unarchive", command.not_nil!.action
+    assert_equal "Unarchive a fulfillment request", command.not_nil!.summary
+    assert command.not_nil!.arity.one?
+    assert_equal "<id>", command.not_nil!.usage_arguments
+  end
+
+  def test_unarchive_help_names_the_summary_the_global_flags_and_no_own_flags
+    code, output, error = run_cli(["fulfillment-requests", "unarchive", "--help"], no_env)
+
+    assert_equal 0, code
+    assert_empty error
+    assert_includes output, "Usage: drarctl fulfillment-requests unarchive <id> [flags]"
+    assert_includes output, "Unarchive a fulfillment request"
+    assert_includes output, "GLOBAL OPTIONS"
+    assert_includes output, "--format=FORMAT"
+    assert_includes output, "--verbose"
+    assert_includes output, "drarctl fulfillment-requests unarchive 10"
+    examples = output.lines.select { |line| line.starts_with?("  $ drarctl fulfillment-requests unarchive ") }
+    refute_empty examples, "expected an example for fulfillment-requests unarchive:\n#{output}"
+    assert examples.any?(&.includes?("drarctl fulfillment-requests unarchive 10")), "expected an example unarchiving id 10:\n#{output}"
+    refute_includes output, "FULFILLMENT-REQUESTS UNARCHIVE OPTIONS"
+    refute_includes output, "--archived"
+  end
+
+  def test_the_resource_help_lists_unarchive
+    code, output, error = run_cli(["fulfillment-requests", "--help"], no_env)
+
+    assert_equal 0, code
+    assert_empty error
+    assert_includes output, "unarchive:"
+    assert_includes output, "Unarchive a fulfillment request"
+  end
+
+  def test_the_program_help_and_resource_summary_mention_unarchive
+    code, output, error = run_cli(["--help"], no_env)
+
+    assert_equal 0, code
+    assert_empty error
+    summary_line = output.lines.find(&.includes?("fulfillment-requests:"))
+    assert summary_line, "the program help does not list fulfillment-requests"
+    assert_match /unarchive/i, summary_line.not_nil!
+
+    code, output, error = run_cli(["fulfillment-requests", "--help"], no_env)
+
+    assert_equal 0, code
+    assert_empty error
+    first_line = output.lines.find { |line| !line.strip.empty? }
+    assert first_line, "the resource help has no summary line"
+    assert_match /unarchive/i, first_line.not_nil!
+  end
+
+  def test_unarchive_needs_one_argument_before_the_api_call
+    with_server do |server|
+      code, output, error = run_cli(
+        ["fulfillment-requests", "unarchive"],
+        api_env(server),
+      )
+
+      assert_equal 2, code
+      assert_empty output
+      assert_includes error, "fulfillment-requests unarchive needs one argument"
+      assert_empty server.calls
+    end
+  end
+
+  def test_unarchive_takes_one_argument
+    with_server do |server|
+      code, output, error = run_cli(
+        ["fulfillment-requests", "unarchive", "10", "11"],
+        api_env(server),
+      )
+
+      assert_equal 2, code
+      assert_empty output
+      assert_includes error, "fulfillment-requests unarchive takes one argument"
+      assert_empty server.calls
+    end
+  end
+
+  def test_unarchive_refuses_an_id_that_is_not_a_positive_number_before_the_api_call
+    ["0", "-1", "abc", "1.5"].each do |id|
+      with_server do |server|
+        code, output, error = run_cli(
+          ["fulfillment-requests", "unarchive", "--", id],
+          api_env(server),
+        )
+
+        assert_equal 2, code, id
+        assert_empty output, id
+        assert_equal "drarctl: fulfillment-requests unarchive id needs a positive number\n", error, id
+        assert_empty server.calls, id
+      end
+    end
+  end
+
+  def test_unarchive_without_credentials_exits_four_without_an_api_call
+    with_server do |server|
+      seed_unarchivable_fulfillment_request(server)
+      code, output, error = run_cli(
+        ["fulfillment-requests", "unarchive", "10"],
+        signed_out_env(server),
+      )
+
+      assert_equal 4, code
+      assert_empty output
+      assert_match "not signed in", error
+      assert_empty server.calls
+    end
+  end
+
+  def test_unarchive_with_a_refused_token_exits_four
+    with_server do |server|
+      seed_unarchivable_fulfillment_request(server)
+      code, output, error = run_cli(
+        ["fulfillment-requests", "unarchive", "10"],
+        api_env(server, "not-the-token"),
+      )
+
+      assert_equal 4, code
+      assert_empty output
+      assert_match "refused the credentials", error
+      assert_includes error, server.api_url
+    end
+  end
+
+  def test_unarchive_writes_the_curated_record_in_all_formats
+    ["text", "json", "markdown"].each do |output_format|
+      with_server do |server|
+        seed_unarchivable_fulfillment_request(server)
+        args = ["fulfillment-requests", "unarchive", "10"]
+        args << "--format=#{output_format}" unless output_format == "text"
+
+        code, output, error = run_cli(args, api_env(server))
+
+        assert_equal 0, code, output_format
+        assert_empty error, output_format
+        assert_equal 2, server.calls.size, output_format
+        restore = server.calls[0]
+        assert_equal "POST", restore.method, output_format
+        assert_equal "/api/fulfillment_requests/10/restore", restore.path, output_format
+        assert_equal "Bearer #{server.access_token}", restore.headers["Authorization"]?, output_format
+        assert_equal "{}", restore.body.not_nil!, output_format
+        put = server.calls[1]
+        assert_equal "PUT", put.method, output_format
+        assert_equal "/api/fulfillment_requests/10", put.path, output_format
+        assert_equal "Bearer #{server.access_token}", put.headers["Authorization"]?, output_format
+        assert_equal %({"reserved":8}), put.body.not_nil!, output_format
+
+        stored = server.fulfillment_request_records.first
+        assert_equal "accepted", stored["state"].as_s, output_format
+        assert_equal false, stored["archived"].as_bool, output_format
+        assert_equal 8, stored["reserved"].as_i, output_format
+        assert_equal 5, stored["printed"].as_i, output_format
+        assert_equal 5, stored["shipped"].as_i, output_format
+
+        case output_format
+        when "text"
+          fields = {} of String => String
+          output.each_line do |line|
+            next if line.starts_with?(" ")
+            next unless line.includes?(' ')
+            label, value = line.chomp.split(/\s+/, 2)
+            fields[label] = value.strip
+          end
+          assert_equal "10", fields["id"]
+          assert_equal "accepted", fields["state"]
+          assert_equal "8", fields["reserved"]
+          assert_equal "5", fields["printed"]
+          assert_equal "5", fields["shipped"]
+          assert_equal "passed", fields["quality_check"]
+          refute_includes output, "archived"
+        when "json"
+          parsed = JSON.parse(output)
+          assert_equal "10", parsed["id"].as_s
+          assert_equal "accepted", parsed["state"].as_s
+          assert_equal "8", parsed["reserved"].as_s
+          assert_equal "5", parsed["printed"].as_s
+          assert_equal "5", parsed["shipped"].as_s
+          assert_equal "true", parsed["quality_check_passed"].as_s
+          refute parsed.as_h.has_key?("archived")
+        when "markdown"
+          lines = output.chomp.split("\n")
+          headings = lines[0].split('|')[1...-1].map(&.strip)
+          cells = lines[2].split('|')[1...-1].map(&.strip)
+          assert_equal "10", cells[headings.index("id").not_nil!]
+          assert_equal "accepted", cells[headings.index("state").not_nil!]
+          assert_equal "8", cells[headings.index("reserved").not_nil!]
+          assert_equal "5", cells[headings.index("printed").not_nil!]
+          assert_equal "5", cells[headings.index("shipped").not_nil!]
+          refute_includes lines[0], "archived"
+        end
+      end
+    end
+  end
+
+  def test_unarchive_of_a_disallowed_state_is_a_failure_without_a_put
+    ["application", "accepted", "fulfilled", "rejected"].each do |state|
+      with_server do |server|
+        seed_unarchivable_fulfillment_request(server, state: state)
+        before = server.fulfillment_request_records.first.to_json
+
+        code, output, error = run_cli(
+          ["fulfillment-requests", "unarchive", "10"],
+          api_env(server),
+        )
+
+        assert_equal 1, code, state
+        assert_empty output, state
+        assert_includes error, "unknown record", state
+        assert_includes error, "missing", state
+        assert_includes error, "another account", state
+        assert_includes error, "cancelled", state
+        assert_includes error, "manage:requests", state
+        assert_includes error, "drarctl auth login", state
+        assert_equal 1, server.calls.size, state
+        assert_equal "POST", server.calls.first.method, state
+        assert_equal "/api/fulfillment_requests/10/restore", server.calls.first.path, state
+        assert_equal "{}", server.calls.first.body.not_nil!, state
+        refute server.calls.any? { |call| call.method == "PUT" }, state
+        assert_equal before, server.fulfillment_request_records.first.to_json, state
+      end
+    end
+  end
+
+  def test_unarchive_of_an_unknown_fulfillment_request_is_a_failure
+    with_server do |server|
+      server.fulfillment_request_records.clear
+      server.fulfillment_report_records.clear
+
+      code, output, error = run_cli(
+        ["fulfillment-requests", "unarchive", "999"],
+        api_env(server),
+      )
+
+      assert_equal 1, code
+      assert_empty output
+      assert_includes error, "unknown record"
+      assert_equal 1, server.calls.size
+      assert_equal "POST", server.calls.first.method
+      assert_equal "/api/fulfillment_requests/999/restore", server.calls.first.path
+      assert_equal "{}", server.calls.first.body.not_nil!
+      refute server.calls.any? { |call| call.method == "PUT" }
+    end
+  end
+
+  def test_unarchive_non_404_api_error_does_not_hint_at_the_manage_requests_scope
+    with_server do |server|
+      server.path_failures["/api/fulfillment_requests/10/restore"] = {
+        HTTP::Status::INTERNAL_SERVER_ERROR,
+        %({"success":false,"error":{"code":"failure","message":"the API refused the request"}}),
+      }
+
+      code, output, error = run_cli(
+        ["fulfillment-requests", "unarchive", "10"],
+        api_env(server),
+      )
+
+      assert_equal 1, code
+      assert_empty output
+      assert_includes error, "the API refused the request"
+      refute_includes error, "manage:requests"
+      refute_includes error, "drarctl auth login"
+      assert_equal 1, server.calls.size
+      assert_equal "POST", server.calls.first.method
+      assert_equal "/api/fulfillment_requests/10/restore", server.calls.first.path
+      refute server.calls.any? { |call| call.method == "PUT" }
+    end
+  end
+
+  def test_unarchive_invalidates_cached_fulfillment_request_list_and_detail
+    with_server do |server|
+      seed_unarchivable_fulfillment_request(server)
+      headers = HTTP::Headers.new
+      headers["Cache-Control"] = "max-age=60"
+      server.path_headers["/api/fulfillment_requests"] = headers
+      server.path_headers["/api/fulfillment_requests/10"] = headers
+      env = api_env(server)
+
+      code, output, error = run_cli(["fulfillment-requests", "list", "--format=json"], env)
+      assert_equal 0, code
+      assert_empty error
+      parsed_list = JSON.parse(output)
+      assert_equal "cancelled", parsed_list[0]["state"].as_s
+      assert_equal "1", parsed_list[0]["reserved"].as_s
+
+      code, output, error = run_cli(["fulfillment-requests", "get", "10", "--format=json"], env)
+      assert_equal 0, code
+      assert_empty error
+      parsed_detail = JSON.parse(output)
+      assert_equal "cancelled", parsed_detail["state"].as_s
+      assert_equal "1", parsed_detail["reserved"].as_s
+      assert_equal 1, server.calls.count { |call| call.method == "GET" && call.path == "/api/fulfillment_requests" }
+      assert_equal 1, server.calls.count { |call| call.method == "GET" && call.path == "/api/fulfillment_requests/10" }
+
+      code, output, error = run_cli(["fulfillment-requests", "unarchive", "10", "--format=json"], env)
+      assert_equal 0, code
+      assert_empty error
+      parsed_unarchive = JSON.parse(output)
+      assert_equal "accepted", parsed_unarchive["state"].as_s
+      assert_equal "8", parsed_unarchive["reserved"].as_s
+
+      code, output, error = run_cli(["fulfillment-requests", "list", "--format=json"], env)
+      assert_equal 0, code
+      assert_empty error
+      parsed_list = JSON.parse(output)
+      assert_equal "accepted", parsed_list[0]["state"].as_s
+      assert_equal "8", parsed_list[0]["reserved"].as_s
+
+      code, output, error = run_cli(["fulfillment-requests", "get", "10", "--format=json"], env)
+      assert_equal 0, code
+      assert_empty error
+      parsed_detail = JSON.parse(output)
+      assert_equal "accepted", parsed_detail["state"].as_s
+      assert_equal "8", parsed_detail["reserved"].as_s
+
+      assert_equal 2, server.calls.count { |call| call.method == "GET" && call.path == "/api/fulfillment_requests" }
+      assert_equal 2, server.calls.count { |call| call.method == "GET" && call.path == "/api/fulfillment_requests/10" }
+    end
+  end
+
+  def test_unarchive_rejects_command_specific_flags_before_the_api_call
+    [["--archived=false"], ["--reserved=6"]].each do |flags|
+      with_server do |server|
+        seed_unarchivable_fulfillment_request(server)
+        code, output, error = run_cli(
+          ["fulfillment-requests", "unarchive", "10"] + flags,
+          api_env(server),
+        )
+
+        assert_equal 2, code, flags.join(" ")
+        assert_empty output, flags.join(" ")
+        assert_equal "drarctl: unknown flag #{flags.first}\n", error, flags.join(" ")
+        assert_empty server.calls, flags.join(" ")
+      end
+    end
+  end
 end

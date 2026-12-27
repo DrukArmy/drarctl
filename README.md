@@ -162,6 +162,7 @@ drarctl fulfillment-requests update <id> [--reserved=N] [--printed=N]
     [--touch[=BOOL]] [--quality-check-comment=TEXT]
 drarctl fulfillment-requests cancel <id> [--archived[=BOOL]]
 drarctl fulfillment-requests archive <id>
+drarctl fulfillment-requests unarchive <id>
 drarctl fulfillment-requests upload <id> --file=PATH
 drarctl fulfillment-requests remove <attachment-id>
 
@@ -213,7 +214,8 @@ drarctl notifications read <id>
 ```
 
 Commands that act on one record take its id as a positional `<id>`: `get`,
-`update`, `delete`, `cancel`, `archive`, `like`, `dislike` and `read`. Flags
+`update`, `delete`, `cancel`, `archive`, `unarchive`, `like`, `dislike` and
+`read`. Flags
 that name a resource by id end in `-id` and accept only an id: `--client-id`,
 `--request-id`, `--printer=ID|NAME`, `--printer-model=ID|NAME`,
 `--fulfillment-request-id`, `--discussion-thread-id` and
@@ -414,7 +416,8 @@ request win, otherwise a print request reads
 `/api/requests/<id>/print_specs` through the HTTP cache, and an unavailable
 lookup omits the section. JSON and markdown keep the
 structured fields. Every fulfillment-request command that prints the curated
-record (`get`, `create`, `update`, `cancel`, `archive`) includes these sections.
+record (`get`, `create`, `update`, `cancel`, `archive`, `unarchive`) includes
+these sections.
 Related reports come from the payload's `fulfillment_reports`, or are fetched
 from `/api/fulfillment_reports?fulfillment_request_id=<id>` when the field is
 left out; an embedded empty or null list is authoritative. Related reports keep
@@ -451,8 +454,20 @@ state that cannot be cancelled, or the missing scope.
 request cancels it, resets its reserved, printed and shipped quantities to the
 shipped quantity, and turns it
 `fulfilled` instead when the shipped quantity covers a positive reserved
-quantity. Terminal states keep their state. `update --archived=false` only
-clears the flag; it does not restore a cancelled request.
+quantity. Terminal states keep their state.
+`fulfillment-requests unarchive <id>` restores a cancelled fulfillment request
+the way the web app's "Return to work" action does. It posts an empty body to
+`/api/fulfillment_requests/<id>/restore`, which clears `archived`, moves the
+request to `accepted` when the quality check passed or `application` otherwise,
+and resets reserved and printed to the shipped quantity. It then updates
+`reserved` to the shipped quantity plus `max(minimal_fulfillment_quantity, 0)`,
+prints the updated curated record and needs the `manage:requests` scope. Only a
+pressman or new-pressman account and only a cancelled request can be unarchived;
+other roles answer `403`, and a `404` explains a missing record, another
+account's request, a different state or a session without that scope. The
+follow-up update can fulfill the request when the shipped quantity covers the
+reserved quantity. `update --archived=false` only clears the flag; it does not
+restore a cancelled request.
 `fulfillment-requests upload <id> --file=PATH` uploads one quality check
 image, video or audio file as a multipart attachment and prints the created
 attachment record. Run it once per file. It accepts the API's image, video and
@@ -494,7 +509,7 @@ options as their titles, never the nested notification JSON. They need the
 `notifications` scope, which `auth login --scope` can add when the OAuth client
 allows it.
 Apart from signing in and out, the fulfillment-request create, update, cancel,
-archive and image mutations, the fulfillment-report create, update and image
+archive, unarchive and image mutations, the fulfillment-report create, update and image
 mutations, the printer mutations (`printers create`, `update` and `delete`), the
 discussion mutations, the notification `read` update, and the session file a
 refresh writes back, the tool only reads.
@@ -762,8 +777,13 @@ updated_at  2026-12-23T11:27:34Z
 ```
 
 A finished one is archived with `drarctl fulfillment-requests archive <id>`.
-`update --archived` sets the flag (cancelling an active request), and
-`update --archived=false` only clears it; neither restores a cancelled request.
+A cancelled one is restored with `drarctl fulfillment-requests unarchive <id>`,
+matching the web app's "Return to work" action: it clears the archive flag,
+restores the state to `accepted` or `application`, and reserves the shipped
+quantity plus the request's minimal batch (which may immediately fulfill it
+when the shipped quantity covers the reserved quantity). `update --archived` sets the flag
+(cancelling an active request), and `update --archived=false` only clears it;
+neither restores a cancelled request.
 
 ## Flags and environment
 

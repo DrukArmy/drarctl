@@ -31,7 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `quality_check` as a single field line showing `passed` or `not passed` when
   the result is present, and keeps `quality_check_passed` and
   `quality_check_comment` in JSON/markdown.
-- `fulfillment-requests get|create|update|cancel|archive` show the related
+- `fulfillment-requests get|create|update|cancel|archive|unarchive` show the related
   request's `print_specs` as the same curated section as `requests get` (and
   in JSON/markdown), preferring embedded specs and otherwise reading
   `/api/requests/<id>/print_specs` through the client cache.
@@ -60,6 +60,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (scope `manage:requests`) and prints the updated curated record. Archiving an
   active request cancels it and resets its quantities to the shipped quantity,
   or fulfills it when the shipped quantity covers the positive reserved quantity.
+- `fulfillment-requests unarchive <id>` restores a cancelled fulfillment request
+  the way the web app does (scope `manage:requests`), restoring its state and
+  reserving the minimal batch, then prints the updated curated record.
 - `fulfillment-requests upload <id> --file=PATH` uploads one quality
   check image, video or audio file and `remove <attachment-id>` deletes
   one (both scope `manage:requests`). Upload validates file type and size before
@@ -132,7 +135,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   release.
 - Action help shows an `EXAMPLES` section with copy-pasteable invocations for
   the commands that declare them (the list commands, `auth login`,
-  `fulfillment-requests create`, `update` and `archive`, and
+  `fulfillment-requests create`, `update`, `archive` and `unarchive`, and
   `fulfillment-reports create` and `update`); a command without examples omits
   the section.
 - List commands print a gh-style `Showing X of Y <resource>` summary before
@@ -173,7 +176,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   narrows the records locally.
 - `notifications list --unread` takes an optional boolean, and `notifications
   read` prints its record under `id` instead of `user_notification_id`.
-- `fulfillment-requests get|create|update|cancel|archive` show related
+- `fulfillment-requests get|create|update|cancel|archive|unarchive` show related
   fulfillment reports from `fulfillment_reports`, or fetch them from
   `/api/fulfillment_reports?fulfillment_request_id=<id>` when the payload omits
   the field. Related reports keep useful scalar fields and tracking entries,
@@ -418,7 +421,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `/api/requests/<id>/print_specs` stays reusable.
 - `fulfillment-requests update` refuses a quality check comment longer than
   2000 characters before the API call.
-- `fulfillment-requests cancel`/`archive` and `fulfillment-reports
+- `fulfillment-requests cancel`/`archive`/`unarchive` and `fulfillment-reports
   create`/`update` explain a `404` with the `manage:requests` scope and how to
   sign in again.
 - Positional ids, `fulfillment-requests list --request-id` and

@@ -729,4 +729,40 @@ class ClientHttpCacheTest < Minitest::Test
       assert_equal 2, calls(server, path)
     end
   end
+
+  def test_unarchiving_a_fulfillment_request_invalidates_detail_and_list_cache
+    Drar::Fake::Server.run do |server|
+      server.fulfillment_request_records.clear
+      server.fulfillment_request_records << JSON.parse(
+        %({"id": 10, "state": "cancelled", "request": {"id": 1, "minimal_fulfillment_quantity": 3}, "archived": true, "reserved": 1, "printed": 1, "shipped": 5, "quality_check_passed": true, "created_at": "2026-11-30T10:00:00Z", "updated_at": "2026-11-30T10:00:00Z"}),
+      )
+      server.path_headers["/api/fulfillment_requests"] = cache_control("max-age=60")
+      server.path_headers["/api/fulfillment_requests/10"] = cache_control("max-age=60")
+      api = client(server, cache)
+
+      first_detail = api.fulfillment_request(10)
+      first_list = api.fulfillment_requests
+      assert_equal "cancelled", first_detail["state"].as_s
+      assert_equal 1, first_list.records.first["reserved"].as_i
+      assert_equal first_detail.to_json, api.fulfillment_request(10).to_json
+      assert_equal 1, calls(server, "/api/fulfillment_requests/10", method: "GET")
+      assert_equal 1, calls(server, "/api/fulfillment_requests", method: "GET")
+
+      updated = api.unarchive_fulfillment_request(10)
+
+      assert_equal "accepted", updated["state"].as_s
+      assert_equal 8, updated["reserved"].as_i
+      detail = api.fulfillment_request(10)
+      list = api.fulfillment_requests
+
+      assert_equal "accepted", detail["state"].as_s
+      assert_equal false, detail["archived"].as_bool
+      assert_equal 8, detail["reserved"].as_i
+      assert_equal 5, detail["printed"].as_i
+      assert_equal "accepted", list.records.first["state"].as_s
+      assert_equal 8, list.records.first["reserved"].as_i
+      assert_equal 2, calls(server, "/api/fulfillment_requests/10", method: "GET")
+      assert_equal 2, calls(server, "/api/fulfillment_requests", method: "GET")
+    end
+  end
 end

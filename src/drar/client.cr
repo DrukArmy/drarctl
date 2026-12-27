@@ -729,6 +729,37 @@ module Drar
       update_fulfillment_request(id, {"archived" => true})
     end
 
+    # `POST /api/fulfillment_requests/:id/restore`: restores a cancelled
+    # fulfillment request, clearing its archived flag and resetting its
+    # quantities to the shipped quantity.
+    def restore_fulfillment_request(id : String | Int32) : JSON::Any
+      endpoint = "#{FULFILLMENT_REQUESTS_PATH}/#{URI.encode_path_segment(id.to_s)}/restore"
+      JSON.parse(auth_request("POST", endpoint, json: "{}").body)
+    end
+
+    # Restores a cancelled fulfillment request the way the web app does, then
+    # reserves the shipped quantity plus the request's minimal batch.
+    def unarchive_fulfillment_request(id : String | Int32) : JSON::Any
+      restored = restore_fulfillment_request(id)
+      update_fulfillment_request(id, {"reserved" => unarchive_reserved_quantity(restored)})
+    end
+
+    private def unarchive_reserved_quantity(record : JSON::Any) : Int64
+      shipped = json_integer(record["shipped"]?) || 0_i64
+      request = record["request"]?.try(&.as_h?)
+      minimal = json_integer(request.try(&.["minimal_fulfillment_quantity"]?)) || 0_i64
+      shipped + Math.max(minimal, 0_i64)
+    end
+
+    private def json_integer(value : JSON::Any?) : Int64?
+      return unless value
+      if number = value.as_i64?
+        return number
+      end
+
+      value.as_s?.try(&.to_i64?)
+    end
+
     # `POST /api/attachments`: uploads a local image or video as the
     # fulfillment request's quality check.
     def attach_fulfillment_request_image(id : String | Int32, path : String) : JSON::Any
