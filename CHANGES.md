@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the session.
 - `requests list|get`, `fulfillment-requests list|get` and
   `fulfillment-reports list|get` read the account's records one page at a time.
+- `fulfillment-requests list --state` now also filters by cancelled request
+  state (`--state=cancelled`), sending `state=cancelled` to the API.
 - `requests get` and `fulfillment-requests get` show curator contacts from
   `curators_contact_info` or the request/product fallbacks as a `curator`
   section, skipping missing fields and keeping the structured curator data in

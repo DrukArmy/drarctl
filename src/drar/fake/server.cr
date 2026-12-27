@@ -583,7 +583,7 @@ module Drar
         when path.starts_with?("#{Client::REQUESTS_PATH}/")
           find context, path, Client::REQUESTS_PATH, request_records
         when path == Client::FULFILLMENT_REQUESTS_PATH
-          list context, request, fulfillment_request_records
+          list context, request, filtered_fulfillment_requests(request)
         when path.starts_with?("#{Client::FULFILLMENT_REQUESTS_PATH}/")
           find_fulfillment_request context, path, fulfillment_request_records
         when path == Client::FULFILLMENT_REPORTS_PATH
@@ -667,6 +667,38 @@ module Drar
         return error context, HTTP::Status::NOT_FOUND, "unknown record" unless record
 
         write_fulfillment_request(context, record)
+      end
+
+      # The fulfillment request records matching the request's filters.
+      private def filtered_fulfillment_requests(request : HTTP::Request) : Array(JSON::Any)
+        params = URI::Params.parse(request.query || "")
+        records = fulfillment_request_records
+
+        if raw = params["archived"]?
+          flag = raw == "true"
+          records = records.select { |record| (record["archived"]?.try(&.as_bool?) || false) == flag }
+        end
+
+        if raw = params["state"]?
+          allowed = raw.split(",").map(&.strip).reject(&.empty?)
+          records = records.select do |record|
+            state = record["state"]?.try(&.as_s?)
+            allowed.includes?(state)
+          end
+        end
+
+        if raw = params["request_id"]?
+          if id = raw.to_i64?
+            records = records.select { |record| explicit_id(record["request"]?.try(&.["id"]?)) == id }
+          else
+            records = [] of JSON::Any
+          end
+        end
+
+        # `product_code` and `request_type` are not modeled by the fake server;
+        # keep all records for them.
+
+        records
       end
 
       private def list(context : HTTP::Server::Context, request : HTTP::Request, records : Array(JSON::Any)) : Nil

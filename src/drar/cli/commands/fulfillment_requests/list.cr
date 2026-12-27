@@ -30,7 +30,7 @@ module Drar
       def examples : Array(String)
         [
           "drarctl fulfillment-requests list",
-          "drarctl fulfillment-requests list --state=archived",
+          "drarctl fulfillment-requests list --state=cancelled",
           "drarctl fulfillment-requests list --day-start=2024-01-01 --day-finish=2024-01-31",
           "drarctl fulfillment-requests list --request-type=print --limit=10",
           "drarctl fulfillment-requests list --query=Tourniquet --sort=-created_at",
@@ -58,7 +58,7 @@ module Drar
         setup_dates parser, flags
 
         flags.on parser, "--archived [=BOOL]", "Filter by archived (true when passed alone)"
-        flags.on parser, "--state=STATE", "Archive state (not the request state): #{ARCHIVE_STATES.join(", ")}"
+        flags.on parser, "--state=STATE", "Filter state: #{STATES.join(", ")}"
         flags.on parser, "--request-id=ID", "Related request id"
         flags.on parser, "--product-code=CODE", "Product code"
         flags.on parser, "--request-type=TYPE", "Related request type: #{REQUEST_TYPES.join(" or ")}"
@@ -106,9 +106,10 @@ module Drar
         add_search filters, options
         add_dates filters, options
         archived = boolean(options, "archived")
-        state = choice(options, "state", ARCHIVE_STATES)
+        state = choice(options, "state", STATES)
 
-        if state && !archived.nil?
+        archive_state = state && %w[archived active all].includes?(state)
+        if archive_state && !archived.nil?
           raise UsageError.new("--state and --archived are the same filter; pass only one")
         end
 
@@ -116,6 +117,8 @@ module Drar
           case state
           when "archived" then filters["archived"] = "true"
           when "active"   then filters["archived"] = "false"
+          when "all"      then # no filter
+          else                 filters["state"] = state
           end
         else
           add filters, "archived", archived

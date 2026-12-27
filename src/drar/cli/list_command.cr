@@ -32,6 +32,10 @@ module Drar
       # The values `--state` takes for archived fulfillment requests.
       ARCHIVE_STATES = %w[archived active all]
 
+      # The values `--state` takes for fulfillment requests: the archive
+      # states above plus the request states the API filters on.
+      STATES = ARCHIVE_STATES + %w[application accepted fulfilled rejected cancelled]
+
       # The printer types the catalog names.
       PRINTER_TYPES = Dictionary::PRINTER_TYPES
 
