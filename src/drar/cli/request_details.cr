@@ -193,7 +193,7 @@ module Drar
 
       # The detail keys leave the flat text table and read as sections.
       def drop_fields(record : Record) : Nil
-        keys = DESCRIPTION_KEYS + INSTRUCTION_KEYS + %w[quality_check_passed quality_check_comment fulfillment_reports stl_files print_specs]
+        keys = DESCRIPTION_KEYS + INSTRUCTION_KEYS + %w[quality_check_passed quality_check_comment fulfillment_reports print_specs]
         keys.each { |key| record.delete(key) }
       end
 

@@ -404,9 +404,8 @@ as `highlighted`, `request_key`, `plastic_return`, `address_id`,
 product, product variant (localized options, variant name, or SKU/slug),
 quantities and timestamps, without dumping the nested request JSON. It adds
 the same `description`, `instructions`, `print_specs`, `curator`,
-`fulfillment_reports` and `quality_check` sections from the nested request,
-plus a `stl_files` section when the print specs carry STL files. The
-`quality_check` section prints `passed` or `not passed` when
+`fulfillment_reports` and `quality_check` sections from the nested request.
+The `quality_check` section prints `passed` or `not passed` when
 `quality_check_passed` is true or false (from the top-level field or the nested
 request) and adds the `quality_check_comment` when present; a missing or null
 result is omitted. `print_specs` uses the same per-spec blocks as

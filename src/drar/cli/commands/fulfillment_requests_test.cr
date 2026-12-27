@@ -1648,7 +1648,7 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
 
       assert_equal 0, code
       assert_empty error
-      titles = ["description", "instructions", "print_specs", "stl_files", "curator", "fulfillment_reports", "quality_check"]
+      titles = ["description", "instructions", "print_specs", "curator", "fulfillment_reports", "quality_check"]
       indexes = titles.map do |title|
         index = output.index("\n#{title}\n")
         assert index, "missing #{title} section in:\n#{output}"
@@ -1833,17 +1833,9 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
       assert_equal 0, code
       assert_empty error
       assert server.calls.any? { |call| call.path == "/api/requests/77/print_specs" }
-      assert_equal [
-        "  - stl_filename  model-a.stl",
-        "    stl_file_url  https://example.org/model-a.stl",
-        "  - stl_filename  model-b.stl",
-        "    stl_file_url  https://example.org/model-b.stl",
-      ], section(output, "stl_files")
-      body = section(output, "stl_files")
-      body.try do |lines|
-        refute lines.any?(&.includes?("{"))
-        refute lines.any?(&.includes?("["))
-      end
+      assert_nil section(output, "stl_files")
+      refute_includes output, "stl_files"
+      assert_includes output, "stl_filename"
     end
   end
 
@@ -1904,21 +1896,13 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
 
       assert_equal 0, code
       assert_empty error
-      assert parsed.as_h.has_key?("stl_files"), "missing stl_files key:\n#{output}"
-      assert_includes output, "model-a.stl"
-      assert_includes output, "https://example.org/model-a.stl"
-      assert_includes output, "model-b.stl"
-      assert_includes output, "https://example.org/model-b.stl"
+      refute parsed.as_h.has_key?("stl_files"), "unexpected stl_files key:\n#{output}"
 
       code, output, error = run_cli(["fulfillment-requests", "get", "1066", "--format=markdown"], api_env(server))
 
       assert_equal 0, code
       assert_empty error
-      assert_includes output, "stl_files"
-      assert_includes output, "model-a.stl"
-      assert_includes output, "https://example.org/model-a.stl"
-      assert_includes output, "model-b.stl"
-      assert_includes output, "https://example.org/model-b.stl"
+      refute_includes output, "stl_files"
     end
   end
 
@@ -1974,10 +1958,8 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
         refute lines.any?(&.includes?("["))
       end
       refute_includes output, "product_print_specs"
-      assert_equal [
-        "  - stl_filename  model-b.stl",
-        "    stl_file_url  https://example.org/model-b.stl",
-      ], section(output, "stl_files")
+      assert_nil section(output, "stl_files")
+      refute_includes output, "stl_files"
     end
   end
 

@@ -63,9 +63,6 @@ module Drar
         print_specs = print_specs_for(client, request)
         reports = RequestDetails.curate_fulfillment_reports(related_reports(client, data))
         curated = FulfillmentRequestRecords.record(data, print_specs, reports)
-        if stl_files = RequestDetails.stl_files_field(print_specs)
-          curated["stl_files"] = stl_files
-        end
 
         if formatter.is_a?(TextFormatter)
           CuratorContacts.drop_fields(curated, request)
@@ -75,7 +72,6 @@ module Drar
           RequestDetails.print_description(output, request, color)
           RequestDetails.print_instructions(output, request, color)
           RequestDetails.print_print_specs(output, print_specs, color)
-          RequestDetails.print_stl_files(output, print_specs, color)
           CuratorContacts.print_section(output, request, color)
           RequestDetails.print_fulfillment_reports(output, reports, color)
           RequestDetails.print_quality_check(output, data, request, color, show_passed: true)
