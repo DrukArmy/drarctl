@@ -23,6 +23,7 @@ module Drar
 
         product_name = Fields.node(data, "product").try { |product| Fields.product_name(product) }
         record["product"] = product_name if product_name
+        record.delete("product_variant")
 
         record.delete("highlighted")
         record.delete("request_key")
@@ -50,6 +51,7 @@ module Drar
         if text_output
           record.delete("product")
           record.delete("variant")
+          record.delete("product_variant")
           record.delete("pressman_images")
           record.delete("plastic_return")
           record.delete("printed")

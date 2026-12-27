@@ -407,13 +407,6 @@ module Drar
         return unless state
         return if state == "passed" && !show_passed
 
-        if show_passed
-          if comment = quality_check_comment(data, request)
-            output.puts "  comment: #{comment}"
-          end
-          return
-        end
-
         output.puts heading("quality_check", color)
         output.puts "  #{state}"
         if comment = quality_check_comment(data, request)

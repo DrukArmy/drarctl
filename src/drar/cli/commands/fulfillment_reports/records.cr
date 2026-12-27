@@ -33,6 +33,7 @@ module Drar
         # Replace the raw request object with its id.
         record.delete("request")
         record.delete("request_product")
+        record.delete("product_variant")
         if request_id = request_id_value(data, request)
           record["request"] = request_id
         end
