@@ -97,6 +97,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   constants.
 - `--verbose` traces cache hits, misses, revalidations and invalidations with
   the cache file path.
+- A global `--no-cache` flag bypasses the local cache for one run (API HTTP
+  response cache and printer catalog cache): no cached data is served and no
+  entries are written or invalidated, while the existing cache is left
+  untouched. It works before or after the resource/action and with
+  `DRAR_CACHE_TTL`/`DRAR_CACHE_DIR`.
 - `auth login` refuses to replace an encrypted session file with a plain one
   when no passphrase is available.
 - `drarctl info` prints the current session's API URL, client id, access token,

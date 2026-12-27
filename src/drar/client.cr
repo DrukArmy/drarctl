@@ -312,6 +312,11 @@ module Drar
     @tls : Bool
     @base_path : String
     @http : HTTP::Client?
+    @cache : Cache?
+    @no_cache : Bool = false
+
+    # Whether this client bypasses the local cache.
+    getter? no_cache : Bool
 
     # Builds a client for *api_url*, with *session* holding the tokens.
     # With *insecure*, an HTTPS connection does not verify the certificate.
@@ -321,7 +326,8 @@ module Drar
       @user_agent : String = Drar.user_agent,
       *,
       @insecure : Bool = false,
-      @cache : Cache? = nil,
+      cache : Cache? = nil,
+      no_cache : Bool = false,
     )
       uri = URI.parse(@api_url)
       scheme = uri.scheme || "https"
@@ -332,6 +338,8 @@ module Drar
       @tls = scheme == "https"
       @port = uri.port || (@tls ? 443 : 80)
       @base_path = uri.path.rstrip('/')
+      @cache = no_cache ? nil : cache
+      @no_cache = no_cache
     end
 
     # Asks the API for a device and user code.

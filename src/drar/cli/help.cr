@@ -33,9 +33,11 @@ module Drar
 
             The cache lives under $XDG_CACHE_HOME/drarctl, or ~/.cache/drarctl.
             DRAR_CACHE_DIR moves it and DRAR_CACHE_TTL sets the fallback lifetime
-            in seconds; 0 disables the cache. With --verbose every lookup names its
-            file and says hit, miss, revalidate or invalidate. Printer types (FDM,
-            SLA) and filament sizes are built in, so they are never fetched.
+            in seconds; 0 disables the cache. --no-cache bypasses the cache for
+            one run (no reads, writes or invalidations; the existing cache is
+            left untouched). With --verbose every lookup names its file and says
+            hit, miss, revalidate or invalidate. Printer types (FDM, SLA) and
+            filament sizes are built in, so they are never fetched.
 
             Delete the directory to force a fresh read at any time.
             TEXT

@@ -59,6 +59,9 @@ module Drar
       # Whether `--insecure` asked the client to skip TLS certificate checks.
       getter? insecure : Bool
 
+      # Whether `--no-cache` asked this run to bypass the local cache.
+      getter? no_cache : Bool
+
       # Whether `-h` or `--help` was passed.
       getter? help : Bool
 
@@ -90,6 +93,7 @@ module Drar
         @version = false
         @verbose = false
         @insecure = false
+        @no_cache = false
         @api_url = @env[ENV_API_URL]?.presence || DEFAULT_API_URL
         @web_url = (@env[ENV_WEB_URL]?.presence || DEFAULT_WEB_URL).rstrip("/")
         @format = @env[ENV_FORMAT]?.presence || Formatter::DEFAULT
@@ -180,6 +184,9 @@ module Drar
         global(parser, "--insecure", "Skip TLS certificate verification (local development only)") do
           @insecure = true
         end
+        global(parser, "--no-cache", "Bypass the local cache for this run") do
+          @no_cache = true
+        end
         global(parser, "-h", "--help", "Show help for the program, a resource, or one action") do
           @help = true
         end
@@ -228,14 +235,17 @@ module Drar
       # The client for this invocation, built on first use and kept.
       def client : Client
         @client ||= begin
-          Client.new(api_url, session, insecure: @insecure, cache: cache)
+          Client.new(api_url, session, insecure: @insecure, cache: cache, no_cache: @no_cache)
         rescue ex : URI::Error | ArgumentError
           raise UsageError.new("--api-url is not a usable URL: #{api_url.inspect} (#{ex.message})")
         end
       end
 
       # The catalog cache for this invocation, built on first use and kept.
-      def cache : Cache
+      # `nil` when `--no-cache` bypasses it, so nothing is read or written.
+      def cache : Cache?
+        return if @no_cache
+
         @cache ||= Cache.from_env(@env)
       end
     end

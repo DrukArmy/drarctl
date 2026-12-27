@@ -33,14 +33,19 @@ module Drar
     getter directory : String
     getter ttl : Time::Span
 
-    def initialize(@directory : String, ttl : Time::Span = DEFAULT_TTL)
+    # Whether this cache is bypassed: reads miss and writes are skipped, and
+    # nothing is deleted.
+    getter? bypass : Bool
+
+    def initialize(@directory : String, ttl : Time::Span = DEFAULT_TTL, bypass : Bool = false, no_cache : Bool = false, disabled : Bool = false)
       @ttl = ttl.clamp(Time::Span.zero, MAX_TTL)
+      @bypass = bypass || no_cache || disabled
     end
 
     # The cache the environment names, or the default one.
-    def self.from_env(env : Hash(String, String) = ENV.to_h) : Cache
+    def self.from_env(env : Hash(String, String) = ENV.to_h, bypass : Bool = false, no_cache : Bool = false, disabled : Bool = false) : Cache
       directory = env[ENV_DIR]?.presence || default_directory(env)
-      new(directory, ttl(env))
+      new(directory, ttl(env), bypass || no_cache || disabled)
     end
 
     private def self.ttl(env : Hash(String, String)) : Time::Span
@@ -71,6 +76,7 @@ module Drar
     # The value stored under *key*, or `nil` when there is none, it expired, or
     # the file cannot be trusted. A zero TTL disables the cache.
     def get(key : String, now : Time = Time.utc) : JSON::Any?
+      return if @bypass
       return if @ttl <= Time::Span.zero
 
       entry = read_entry(path(key), now, key)
@@ -86,6 +92,7 @@ module Drar
     # Stores *value* under *key* for *ttl*, so one entry can outlive or
     # underlive the cache's own lifetime.
     def set(key : String, value : JSON::Any, now : Time, ttl : Time::Span) : Nil
+      return if @bypass
       return if @ttl <= Time::Span.zero
 
       ttl = ttl.clamp(Time::Span.zero, MAX_TTL)
@@ -119,6 +126,7 @@ module Drar
 
     # Removes one entry, when it is there.
     def delete(key : String) : Nil
+      return if @bypass
       File.delete(path(key))
     rescue File::NotFoundError
       nil
@@ -130,6 +138,7 @@ module Drar
     # it removed. Entries are matched by their stored key, since a file name is
     # only a digest.
     def delete_matching(prefix : String) : Array(String)
+      return [] of String if @bypass
       removed = [] of String
       Dir.glob(File.join(@directory, "#{FILE_PREFIX}*.json")).each do |file|
         entry = read_entry(file)
@@ -146,6 +155,7 @@ module Drar
 
     # Removes every entry this cache wrote, including leftover temporary files.
     def clear : Nil
+      return if @bypass
       Dir.glob(File.join(@directory, "#{FILE_PREFIX}*.json*")).each do |file|
         File.delete(file)
       rescue File::Error

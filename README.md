@@ -778,6 +778,7 @@ A finished one is archived with `drarctl fulfillment-requests archive <id>`.
 | `--no-color`       | —                | —                                  | Do not colorize text output                   |
 | `--verbose`        | —                | off                                | Trace requests, responses and raw error bodies to stderr, redacting credential headers |
 | `--insecure`       | —                | off                                | Skip TLS certificate verification             |
+| `--no-cache`       | —                | off                                | Bypass the local cache for this run           |
 | `-h`, `--help`     | —                | —                                  | Help for the program, a resource or an action |
 | `--version`        | —                | —                                  | Print the version and what it was built from  |
 
@@ -794,9 +795,11 @@ API GET responses are cached under `$XDG_CACHE_HOME/drarctl` (or
 `~/.cache/drarctl`), following `Cache-Control`, `Expires`, `Age`, `Date` and
 `ETag`. Entries belong to one API URL and one set of credentials.
 `DRAR_CACHE_DIR` moves the cache and `DRAR_CACHE_TTL` sets the fallback lifetime
-in seconds (`0` disables it). A mutation drops the entries for the resource it
-changed. Printer types (`FDM`, `SLA`) and filament sizes are built in, not
-fetched.
+in seconds (`0` disables it). `--no-cache` bypasses the cache for one run: no
+cached data is served and no cache entries are written or invalidated, while the
+existing cache files are left untouched. A mutation drops the entries for the
+resource it changed. Printer types (`FDM`, `SLA`) and filament sizes are built
+in, not fetched.
 
 A flag beats its environment variable. `auth login` needs a client id from
 `--client-id` or `DRAR_CLIENT_ID` unless a terminal can prompt for it; without
