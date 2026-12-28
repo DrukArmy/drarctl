@@ -12,6 +12,21 @@ module Drar
       # Curator source fields kept on the record for JSON and markdown.
       CURATOR_KEYS = %w[curators_contact_info curator curator_id contact user]
 
+      # Fields that mark a response as a fulfillment-request detail payload
+      # rather than a success envelope like `{"success":true,"message":"Success!"}`.
+      DETAIL_KEYS = %w[state request reserved printed shipped created_at updated_at]
+
+      # Whether *json* carries a fulfillment-request record worth rendering,
+      # rather than a success envelope or a partial one.
+      def detail?(json : JSON::Any) : Bool
+        hash = Fields.unwrap(json).as_h?
+        return false unless hash
+        return false if hash["success"]?.try(&.as_bool?) == true
+        return false unless hash.has_key?("id")
+
+        DETAIL_KEYS.count { |key| hash.has_key?(key) } >= 2
+      end
+
       def record(
         json : JSON::Any,
         print_specs : Array(JSON::Any) = [] of JSON::Any,

@@ -1226,6 +1226,14 @@ class ClientTest < Minitest::Test
     end
   end
 
+  private def assert_cancel_success_envelope(response : JSON::Any) : Nil
+    assert_equal %({"success":true,"message":"Success!"}), response.to_json
+    assert_equal true, response["success"].as_bool
+    assert_equal "Success!", response["message"].as_s
+    refute response.as_h.has_key?("id")
+    refute response.as_h.has_key?("state")
+  end
+
   def test_cancel_fulfillment_request_posts_an_empty_json_body
     Drar::Fake::Server.run do |server|
       seed_cancelable_fulfillment_request(server)
@@ -1237,7 +1245,7 @@ class ClientTest < Minitest::Test
       assert_equal "/api/fulfillment_requests/10/cancel", call.path
       assert_equal "Bearer #{server.access_token}", call.headers["Authorization"]?
       assert_equal "{}", call.body.not_nil!
-      assert_equal 10, cancelled["id"].as_i
+      assert_cancel_success_envelope cancelled
     end
   end
 
@@ -1251,7 +1259,8 @@ class ClientTest < Minitest::Test
       assert_equal "POST", call.method
       assert_equal "/api/fulfillment_requests/10/cancel", call.path
       assert_equal %({"archived":true}), call.body.not_nil!
-      assert_equal true, cancelled["archived"].as_bool
+      assert_cancel_success_envelope cancelled
+      assert_equal true, server.fulfillment_request_records.first["archived"].as_bool
     end
   end
 
@@ -1263,7 +1272,7 @@ class ClientTest < Minitest::Test
         cancelled = server.client.cancel_fulfillment_request(10, archived: archived)
 
         assert_equal expected_body, server.calls.last.body.not_nil!
-        assert_equal archived, cancelled["archived"].as_bool
+        assert_cancel_success_envelope cancelled
         assert_equal archived, server.fulfillment_request_records.first["archived"].as_bool
       end
     end
@@ -1277,21 +1286,19 @@ class ClientTest < Minitest::Test
       cancelled = server.client.cancel_fulfillment_request(10)
       stored = server.fulfillment_request_records.first
 
-      [cancelled, stored].each do |record|
-        assert_equal 10, record["id"].as_i
-        assert_equal "cancelled", record["state"].as_s
-        assert_equal false, record["archived"].as_bool
-        assert_equal 1, record["reserved"].as_i
-        assert_equal 1, record["printed"].as_i
-        assert_equal 1, record["shipped"].as_i
-        assert_equal "2026-11-30T10:00:00Z", record["created_at"].as_s
-        assert_equal 1, record["request"]["id"].as_i
-        assert_equal "Tourniquet", record["request"]["product"]["name_uk"].as_s
-        assert_equal 90, record["time_to_print"].as_i
-        refute_equal before_updated_at, record["updated_at"].as_s
-        Time.parse_rfc3339(record["updated_at"].as_s)
-      end
-      assert_equal cancelled["updated_at"].as_s, stored["updated_at"].as_s
+      assert_cancel_success_envelope cancelled
+      assert_equal 10, stored["id"].as_i
+      assert_equal "cancelled", stored["state"].as_s
+      assert_equal false, stored["archived"].as_bool
+      assert_equal 1, stored["reserved"].as_i
+      assert_equal 1, stored["printed"].as_i
+      assert_equal 1, stored["shipped"].as_i
+      assert_equal "2026-11-30T10:00:00Z", stored["created_at"].as_s
+      assert_equal 1, stored["request"]["id"].as_i
+      assert_equal "Tourniquet", stored["request"]["product"]["name_uk"].as_s
+      assert_equal 90, stored["time_to_print"].as_i
+      refute_equal before_updated_at, stored["updated_at"].as_s
+      Time.parse_rfc3339(stored["updated_at"].as_s)
     end
   end
 
@@ -1301,11 +1308,12 @@ class ClientTest < Minitest::Test
         seed_cancelable_fulfillment_request(server, state)
 
         cancelled = server.client.cancel_fulfillment_request(10)
+        stored = server.fulfillment_request_records.first
 
-        assert_equal "cancelled", cancelled["state"].as_s, state
-        assert_equal "cancelled", server.fulfillment_request_records.first["state"].as_s, state
-        assert_equal 1, cancelled["reserved"].as_i, state
-        assert_equal 1, cancelled["printed"].as_i, state
+        assert_cancel_success_envelope cancelled
+        assert_equal "cancelled", stored["state"].as_s, state
+        assert_equal 1, stored["reserved"].as_i, state
+        assert_equal 1, stored["printed"].as_i, state
       end
     end
   end
@@ -1523,8 +1531,8 @@ class ClientTest < Minitest::Test
 
       assert_equal 201, response.status_code
       cancelled = JSON.parse(response.body)
-      assert_equal 10, cancelled["id"].as_i
-      assert_equal "cancelled", cancelled["state"].as_s
+      assert_cancel_success_envelope cancelled
+      assert_equal "cancelled", server.fulfillment_request_records.first["state"].as_s
     end
   end
 

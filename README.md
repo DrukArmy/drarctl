@@ -417,7 +417,7 @@ request win, otherwise a print request reads
 `/api/requests/<id>/print_specs` through the HTTP cache, and an unavailable
 lookup omits the section. JSON and markdown keep the
 structured fields. Every fulfillment-request command that prints the curated
-record (`get`, `create`, `update`, `cancel`, `archive`, `unarchive`) includes
+record (`get`, `create`, `update`, `archive`, `unarchive`) includes
 these sections.
 Related reports come from the payload's `fulfillment_reports`, or are fetched
 from `/api/fulfillment_reports?fulfillment_request_id=<id>` when the field is
@@ -446,9 +446,11 @@ does. The updated request is printed in the same curated format as
 session may lack that scope, and how to sign in again.
 `fulfillment-requests cancel <id>` cancels one of the account's fulfillment
 requests, optionally archiving it with `--archived[=BOOL]`. It needs the
-`manage:requests` scope and prints the cancelled request in the same curated
-format as `fulfillment-requests get`; a `404` explains the missing record, a
-state that cannot be cancelled, or the missing scope.
+`manage:requests` scope and prints `id` and `state: cancelled` as a concise
+confirmation when the API answers with only `{"success":true,"message":"Success!"}`;
+when the response includes a fulfillment-request payload, it prints that record
+in the same curated format as `fulfillment-requests get`. A `404` explains the
+missing record, a state that cannot be cancelled, or the missing scope.
 `fulfillment-requests archive <id>` archives one fulfillment request with a
 `PUT` of `{"archived":true}`, prints the updated curated record and needs the
 `manage:requests` scope; a `404` is explained like `cancel`. Archiving an active
@@ -776,15 +778,8 @@ drarctl fulfillment-requests cancel 12 --archived
 ```
 
 ```text
-id          12
-state       cancelled
-request     2
-product     Patch
-reserved    0
-printed     0
-shipped     0
-created_at  2026-12-23T11:27:34Z
-updated_at  2026-12-23T11:27:34Z
+id     12
+state  cancelled
 ```
 
 A finished one is archived with `drarctl fulfillment-requests archive <id>`.

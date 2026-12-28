@@ -31,7 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `quality_check` as a single field line showing `passed` or `not passed` when
   the result is present, and keeps `quality_check_passed` and
   `quality_check_comment` in JSON/markdown.
-- `fulfillment-requests get|create|update|cancel|archive|unarchive` show the related
+- `fulfillment-requests get|create|update|archive|unarchive` show the related
   request's `print_specs` as the same curated section as `requests get` (and
   in JSON/markdown), preferring embedded specs and otherwise reading
   `/api/requests/<id>/print_specs` through the client cache.
@@ -54,8 +54,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (scope `manage:requests`) and prints the updated curated record. It needs at
   least one field and validates values before the API call.
 - `fulfillment-requests cancel <id>` cancels a fulfillment request, optionally
-  archiving it (scope `manage:requests`), and prints the cancelled curated
-  record.
+  archiving it (scope `manage:requests`), and prints `id` and `state: cancelled`
+  when the API answers with only the success envelope.
 - `fulfillment-requests hide <id>` hides one fulfillment request and its
   reports (scope `manage:requests`), printing the web app's statistics warning
   and requiring `CONFIRM` on stdin before sending the request (`--yes` skips
@@ -123,6 +123,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   session is missing, expired or refused.
 - `Drar::Fake::Server`, an in-process stand-in for the API used by the tests.
   It answers `POST /api/fulfillment_requests`, `PUT /api/fulfillment_requests/:id`,
+  `POST /api/fulfillment_requests/:id/cancel` (with the API's success envelope),
   `POST /api/fulfillment_reports`, `PUT /api/fulfillment_reports/:id` and
   `POST`/`DELETE /api/attachments` (including fulfillment-report images),
   validating fields like the API.
@@ -181,7 +182,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   narrows the records locally.
 - `notifications list --unread` takes an optional boolean, and `notifications
   read` prints its record under `id` instead of `user_notification_id`.
-- `fulfillment-requests get|create|update|cancel|archive|unarchive` show related
+- `fulfillment-requests get|create|update|archive|unarchive` show related
   fulfillment reports from `fulfillment_reports`, or fetch them from
   `/api/fulfillment_reports?fulfillment_request_id=<id>` when the payload omits
   the field. Related reports keep useful scalar fields and tracking entries,
@@ -420,6 +421,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `fulfillment-requests cancel` no longer prints a curated table of blank
+  fields when the API returns only `{"success":true,"message":"Success!"}`:
+  it prints `id` and `state: cancelled` in text, JSON and markdown, and keeps
+  the curated detail view when the API includes a fulfillment-request payload.
+  `Drar::Fake::Server` now answers cancel with the success envelope.
 - A bad `--format` is a usage error before any command reads or changes data,
   not only for lists.
 - Responses that vary only on `Origin` are cached, so

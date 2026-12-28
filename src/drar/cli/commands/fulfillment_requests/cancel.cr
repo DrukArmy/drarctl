@@ -37,7 +37,11 @@ module Drar
         fields["archived"] = archived unless archived.nil?
 
         json = explain_not_found(NOT_FOUND_HINT) { options.client.cancel_fulfillment_request(id, fields) }
-        FulfillmentRequestRecords.single(options.client, options.formatter, output, json)
+        if FulfillmentRequestRecords.detail?(json)
+          FulfillmentRequestRecords.single(options.client, options.formatter, output, json)
+        else
+          options.formatter.single output, Record{"id" => id, "state" => "cancelled"}
+        end
 
         EXIT_SUCCESS
       end

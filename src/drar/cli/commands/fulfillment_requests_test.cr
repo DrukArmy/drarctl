@@ -2329,6 +2329,9 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
           %({"id": 78, "type": "print", "product": {"name_uk": "Patch"}, "product_print_specs": [{"name": "Cancel Spec", "quantity": 3}]}),
           state: "accepted",
         )
+        payload = server.fulfillment_request_records.first
+        payload.as_h["state"] = JSON::Any.new("cancelled")
+        server.path_failures["/api/fulfillment_requests/1108/cancel"] = {HTTP::Status::CREATED, payload.to_json}
         server.request_print_spec_records["78"] = [
           JSON.parse(%({"name": "Remote Spec", "quantity": 9})),
         ]
@@ -2342,6 +2345,7 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
         assert server.calls.any? { |call| call.method == "POST" && call.path == "/api/fulfillment_requests/1108/cancel" }, output_format
         assert_equal 0, server.calls.count { |call| call.path == "/api/requests/78/print_specs" }, output_format
         refute_includes output, "Remote Spec", output_format
+        assert_includes output, "cancelled", output_format
         case output_format
         when "text"
           assert_equal [
@@ -3040,10 +3044,9 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
     end
   end
 
-  def test_update_cancel_and_archive_include_related_fulfillment_reports
+  def test_update_and_archive_include_related_fulfillment_reports
     [
       {"update", "accepted"},
-      {"cancel", "accepted"},
       {"archive", "accepted"},
     ].each_with_index do |(action, state), index|
       ["text", "json", "markdown"].each do |output_format|
@@ -4827,13 +4830,14 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
       with_server do |server|
         server.fulfillment_report_records.clear
         seed_cancelable_fulfillment_request(server)
-        code, _output, error = run_cli(
+        code, output, error = run_cli(
           ["fulfillment-requests", "cancel", "10"] + flags,
           api_env(server),
         )
 
         assert_equal 0, code, flags.join(" ")
         assert_empty error, flags.join(" ")
+        assert_equal "id     10\nstate  cancelled\n", output, flags.join(" ")
         assert_equal 1, server.calls.size, flags.join(" ")
         call = server.calls.last
         assert_equal "POST", call.method, flags.join(" ")
@@ -4845,37 +4849,27 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
     end
   end
 
-  def test_cancel_writes_the_curated_record_in_text
+  def test_cancel_prints_the_concise_confirmation_in_text
     with_server do |server|
       seed_cancelable_fulfillment_request(server)
+      before_updated_at = server.fulfillment_request_records.first["updated_at"].as_s
       code, output, error = run_cli(["fulfillment-requests", "cancel", "10"], api_env(server))
 
       assert_equal 0, code
       assert_empty error
+      assert_equal "id     10\nstate  cancelled\n", output
+      assert_equal 1, server.calls.size
       assert_equal "POST", server.calls.first.method
       assert_equal "/api/fulfillment_requests/10/cancel", server.calls.first.path
-      report_call = server.calls.find { |call| call.path == "/api/fulfillment_reports" }
-      refute_nil report_call
-      assert_equal "10", URI::Params.parse(report_call.not_nil!.query || "")["fulfillment_request_id"]
-      flat_lines = output.lines.first(11)
-      labels = flat_lines.map(&.split(/\s+/, 2).first)
-      assert_equal %w[id state request product variant options reserved printed shipped created_at updated_at], labels
-      refute_includes labels, "archived"
-      fields = {} of String => String
-      flat_lines.each do |line|
-        label, value = line.chomp.split(/\s+/, 2)
-        fields[label] = value.strip
-      end
-      assert_equal "Тип: Стандарт", fields["options"]
-      assert_equal "cancelled", fields["state"]
-      assert_equal "1", fields["reserved"]
-      assert_equal "1", fields["printed"]
-      assert_equal "1", fields["shipped"]
-      assert_equal "fulfillment_reports", output.lines[11].chomp
-      body = section(output, "fulfillment_reports")
-      refute_nil body
-      assert body.not_nil!.any?(&.includes?("20450000000000")), "missing related report:\n#{output}"
-      refute_includes output, "archived"
+      refute server.calls.any? { |call| call.path == "/api/fulfillment_reports" }
+      refute server.calls.any?(&.path.starts_with?("/api/requests/"))
+
+      stored = server.fulfillment_request_records.first
+      assert_equal "cancelled", stored["state"].as_s
+      assert_equal 1, stored["reserved"].as_i
+      assert_equal 1, stored["printed"].as_i
+      assert_equal 1, stored["shipped"].as_i
+      refute_equal before_updated_at, stored["updated_at"].as_s
 
       get_code, get_output, get_error = run_cli(
         ["fulfillment-requests", "get", "10"],
@@ -4883,48 +4877,43 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
       )
       assert_equal 0, get_code
       assert_empty get_error
-      assert_equal get_output, output
+      assert_includes get_output, "state       cancelled"
+      assert_includes get_output, "reserved    1"
+      assert_includes get_output, "Tourniquet"
     end
   end
 
-  def test_cancel_in_json_is_one_curated_object
+  def test_cancel_in_json_is_one_concise_object
     with_server do |server|
       seed_cancelable_fulfillment_request(server)
       code, output, error = run_cli(
         ["fulfillment-requests", "cancel", "10", "--format=json"],
         api_env(server),
       )
-      parsed = JSON.parse(output)
 
       assert_equal 0, code
       assert_empty error
-      assert_equal %w[id state request product variant options reserved printed shipped created_at updated_at fulfillment_reports], parsed.as_h.keys
-      refute parsed.as_h.has_key?("archived")
+      expected = <<-JSON
+        {
+          "id": "10",
+          "state": "cancelled"
+        }
+        JSON
+      assert_equal "#{expected}\n", output
+      parsed = JSON.parse(output)
+      assert_equal %w[id state], parsed.as_h.keys
       assert_equal "10", parsed["id"].as_s
       assert_equal "cancelled", parsed["state"].as_s
-      assert_equal "1", parsed["request"].as_s
-      assert_equal "Tourniquet", parsed["product"].as_s
-      assert_equal "MEGA (Тип: Стандарт)", parsed["variant"].as_s
-      assert_equal "Тип: Стандарт", parsed["options"].as_s
-      assert_equal "1", parsed["reserved"].as_s
-      assert_equal "1", parsed["printed"].as_s
-      assert_equal "1", parsed["shipped"].as_s
-      assert_equal "2026-11-30T10:00:00Z", parsed["created_at"].as_s
-      assert_equal server.fulfillment_request_records.first["updated_at"].as_s, parsed["updated_at"].as_s
-      refute_equal "2026-11-30T10:00:00Z", parsed["updated_at"].as_s
-      assert_equal 20, JSON.parse(parsed["fulfillment_reports"].as_a.first.as_s)["id"].as_i
-
-      get_code, get_output, get_error = run_cli(
-        ["fulfillment-requests", "get", "10", "--format=json"],
-        api_env(server),
-      )
-      assert_equal 0, get_code
-      assert_empty get_error
-      assert_equal get_output, output
+      assert_equal 1, server.calls.size
+      assert_equal "/api/fulfillment_requests/10/cancel", server.calls.first.path
+      refute server.calls.any? { |call| call.path == "/api/fulfillment_reports" }
+      refute server.calls.any?(&.path.starts_with?("/api/requests/"))
+      assert_equal "cancelled", server.fulfillment_request_records.first["state"].as_s
+      refute_equal "2026-11-30T10:00:00Z", server.fulfillment_request_records.first["updated_at"].as_s
     end
   end
 
-  def test_cancel_in_json_omits_the_variant_when_the_request_has_none
+  def test_cancel_in_json_omits_detail_fields_when_the_request_has_no_variant
     with_server do |server|
       server.fulfillment_report_records.clear
       server.fulfillment_request_records.clear
@@ -4937,55 +4926,49 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
 
       assert_equal 0, code
       assert_empty error
-      assert_equal %w[id state request product reserved printed shipped created_at updated_at], parsed.as_h.keys
-      refute parsed.as_h.has_key?("variant")
-      refute parsed.as_h.has_key?("archived")
+      assert_equal %w[id state], parsed.as_h.keys
+      assert_equal "10", parsed["id"].as_s
       assert_equal "cancelled", parsed["state"].as_s
-      assert_equal "Patch", parsed["product"].as_s
-      assert_equal "0", parsed["reserved"].as_s
-      assert_equal "0", parsed["printed"].as_s
-      assert_equal "0", parsed["shipped"].as_s
+      refute parsed.as_h.has_key?("variant")
+      refute parsed.as_h.has_key?("product")
+      refute parsed.as_h.has_key?("reserved")
+      refute parsed.as_h.has_key?("archived")
+      assert_equal 1, server.calls.size
+      assert_equal "cancelled", server.fulfillment_request_records.first["state"].as_s
+      assert_equal 0, server.fulfillment_request_records.first["reserved"].as_i
+      assert_equal 0, server.fulfillment_request_records.first["printed"].as_i
+      assert_equal 0, server.fulfillment_request_records.first["shipped"].as_i
     end
   end
 
-  def test_cancel_in_markdown_is_a_table_of_curated_fields
+  def test_cancel_in_markdown_is_a_concise_table
     with_server do |server|
       seed_cancelable_fulfillment_request(server)
       code, output, error = run_cli(
         ["fulfillment-requests", "cancel", "10", "--format=markdown"],
         api_env(server),
       )
-      lines = output.chomp.split("\n")
 
       assert_equal 0, code
       assert_empty error
-      header_cells = lines[0].split("|").map(&.strip).reject(&.empty?)
-      assert_equal %w[id state request product variant options reserved printed shipped created_at updated_at fulfillment_reports], header_cells
-      refute_includes lines[0], "archived"
-      assert lines[1].starts_with?("| ---")
-      row_cells = lines[2].split("|").map(&.strip).reject(&.empty?)
-      assert_equal 12, row_cells.size
-      assert_equal %w[10 cancelled 1 Tourniquet], row_cells[0, 4]
-      assert_equal "MEGA (Тип: Стандарт)", row_cells[4]
-      assert_equal "Тип: Стандарт", row_cells[5]
-      assert_equal %w[1 1 1 2026-11-30T10:00:00Z], row_cells[6, 4]
-      assert_equal server.fulfillment_request_records.first["updated_at"].as_s, row_cells[10]
-      refute_includes row_cells[11], "{"
-      assert_includes row_cells[11], "20"
-      assert_includes output, "## fulfillment_reports"
-      assert_includes output, "20450000000000"
-
-      get_code, get_output, get_error = run_cli(
-        ["fulfillment-requests", "get", "10", "--format=markdown"],
-        api_env(server),
-      )
-      assert_equal 0, get_code
-      assert_empty get_error
-      assert_equal get_output, output
+      expected = <<-MARKDOWN
+        | id  | state     |
+        | --- | --------- |
+        | 10  | cancelled |
+        MARKDOWN
+      assert_equal "#{expected}\n", output
+      assert_equal 1, server.calls.size
+      assert_equal "/api/fulfillment_requests/10/cancel", server.calls.first.path
+      refute server.calls.any? { |call| call.path == "/api/fulfillment_reports" }
+      refute_includes output, "request"
+      refute_includes output, "product"
+      refute_includes output, "reserved"
+      assert_equal "cancelled", server.fulfillment_request_records.first["state"].as_s
+      refute_equal "2026-11-30T10:00:00Z", server.fulfillment_request_records.first["updated_at"].as_s
     end
   end
 
-  def test_cancel_preserves_and_displays_quality_check_passed_from_the_stored_record
+  def test_cancel_preserves_quality_check_passed_and_prints_the_concise_confirmation
     cases = [
       {format: "text", value: "true", expected: "  passed"},
       {format: "text", value: "false", expected: "  not passed"},
@@ -4997,7 +4980,7 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
 
     cases.each_with_index do |entry, index|
       with_server do |server|
-        id = 1210 + index
+        id = 10 + index
         seed_fulfillment_request_with_request(
           server,
           id,
@@ -5013,21 +4996,293 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
         assert_equal 0, code, entry[:format]
         assert_empty error, entry[:format]
         assert_equal entry[:value] == "true", server.fulfillment_request_records.first["quality_check_passed"].as_bool, entry[:format]
+        assert_equal "cancelled", server.fulfillment_request_records.first["state"].as_s, entry[:format]
+        assert_equal 1, server.calls.size, entry[:format]
         case entry[:format]
         when "text"
-          assert_equal [entry[:expected]], section(output, "quality_check"), entry[:format]
+          assert_equal "id     #{id}\nstate  cancelled\n", output, entry[:format]
+          refute_includes output, "quality_check", entry[:format]
           refute_includes output, "quality_check_passed", entry[:format]
         when "json"
-          parsed = JSON.parse(output)
+          expected = <<-JSON
+            {
+              "id": "#{id}",
+              "state": "cancelled"
+            }
+            JSON
+          assert_equal "#{expected}\n", output, entry[:format]
+          refute_includes output, "quality_check_passed", entry[:format]
+        when "markdown"
+          expected = <<-MARKDOWN
+            | id  | state     |
+            | --- | --------- |
+            | #{id}  | cancelled |
+            MARKDOWN
+          assert_equal "#{expected}\n", output, entry[:format]
+          refute_includes output, "quality_check_passed", entry[:format]
+        end
+
+        get_args = ["fulfillment-requests", "get", "#{id}"]
+        get_args << "--format=#{entry[:format]}" unless entry[:format] == "text"
+        get_code, get_output, get_error = run_cli(get_args, api_env(server))
+        assert_equal 0, get_code, entry[:format]
+        assert_empty get_error, entry[:format]
+        case entry[:format]
+        when "text"
+          assert_equal [entry[:expected]], section(get_output, "quality_check"), entry[:format]
+        when "json"
+          parsed = JSON.parse(get_output)
           assert_equal entry[:expected], parsed["quality_check_passed"].as_s, entry[:format]
           assert_equal "cancelled", parsed["state"].as_s, entry[:format]
         when "markdown"
-          lines = output.chomp.split("\n")
+          lines = get_output.chomp.split("\n")
           headings = lines[0].split('|')[1...-1].map(&.strip)
           cells = lines[2].split('|')[1...-1].map(&.strip)
           assert_equal entry[:expected], cells[headings.index("quality_check_passed").not_nil!], entry[:format]
         end
       end
+    end
+  end
+
+  def test_cancel_verbose_traces_the_success_envelope_and_prints_concise_confirmation
+    with_server do |server|
+      seed_cancelable_fulfillment_request(server)
+      code, output, error = run_cli(
+        ["fulfillment-requests", "cancel", "10", "--verbose"],
+        api_env(server),
+      )
+
+      assert_equal 0, code
+      assert_equal "id     10\nstate  cancelled\n", output
+      assert_includes error, "Request method=POST"
+      assert_includes error, "/api/fulfillment_requests/10/cancel"
+      assert_includes error, "Response status=201 Created"
+      assert_includes error, "body={}"
+      assert_includes error, %(body={"success":true,"message":"Success!"})
+      assert_equal 2, error.lines.count(&.includes?("body="))
+      assert_equal 1, server.calls.size
+    end
+  end
+
+  def test_cancel_renders_the_curated_detail_when_the_response_carries_a_fulfillment_request
+    payload = %({"id": 10, "state": "cancelled", "request": {"id": 1, "product": {"name_uk": "Tourniquet"}, "product_variant": {"sku": "MEGA", "slug": "Standard", "options": [{"variant": "Type", "variant_uk": "Тип", "variant_en": "Type", "value": "Standard", "value_uk": "Стандарт", "value_en": "Standard"}]}}, "reserved": 1, "printed": 1, "shipped": 1, "created_at": "2026-11-30T10:00:00Z", "updated_at": "2026-12-01T10:00:00Z"})
+
+    ["text", "json", "markdown"].each do |output_format|
+      with_server do |server|
+        seed_cancelable_fulfillment_request(server)
+        server.path_failures["/api/fulfillment_requests/10/cancel"] = {HTTP::Status::CREATED, payload}
+        args = ["fulfillment-requests", "cancel", "10"]
+        args << "--format=#{output_format}" unless output_format == "text"
+
+        code, output, error = run_cli(args, api_env(server))
+
+        assert_equal 0, code, output_format
+        assert_empty error, output_format
+        assert server.calls.any? { |call| call.method == "POST" && call.path == "/api/fulfillment_requests/10/cancel" }, output_format
+        case output_format
+        when "text"
+          lines = output.lines
+          assert_equal "id          10", lines[0]
+          assert_equal "state       cancelled", lines[1]
+          assert_equal "request     1", lines[2]
+          assert_equal "product     Tourniquet", lines[3]
+          assert_equal "variant     MEGA (Тип: Стандарт)", lines[4]
+          assert_equal "options     Тип: Стандарт", lines[5]
+          assert_equal "reserved    1", lines[6]
+          assert_equal "printed     1", lines[7]
+          assert_equal "shipped     1", lines[8]
+          assert_equal "created_at  2026-11-30T10:00:00Z", lines[9]
+          assert_equal "updated_at  2026-12-01T10:00:00Z", lines[10].chomp
+          assert_includes output, "20450000000000"
+        when "json"
+          parsed = JSON.parse(output)
+          assert_equal %w[id state request product variant options reserved printed shipped created_at updated_at fulfillment_reports], parsed.as_h.keys
+          assert_equal "10", parsed["id"].as_s
+          assert_equal "cancelled", parsed["state"].as_s
+          assert_equal "1", parsed["request"].as_s
+          assert_equal "Tourniquet", parsed["product"].as_s
+          assert_equal "MEGA (Тип: Стандарт)", parsed["variant"].as_s
+          assert_equal "Тип: Стандарт", parsed["options"].as_s
+          assert_equal "1", parsed["reserved"].as_s
+          assert_equal "1", parsed["printed"].as_s
+          assert_equal "1", parsed["shipped"].as_s
+          assert_equal "2026-11-30T10:00:00Z", parsed["created_at"].as_s
+          assert_equal "2026-12-01T10:00:00Z", parsed["updated_at"].as_s
+          assert_equal 20, JSON.parse(parsed["fulfillment_reports"].as_a.first.as_s)["id"].as_i
+        when "markdown"
+          lines = output.chomp.split("\n")
+          headings = lines[0].split('|')[1...-1].map(&.strip)
+          cells = lines[2].split('|')[1...-1].map(&.strip)
+          assert_equal %w[id state request product variant options reserved printed shipped created_at updated_at fulfillment_reports], headings
+          assert_equal %w[10 cancelled 1 Tourniquet], cells[0, 4]
+          assert_equal "MEGA (Тип: Стандарт)", cells[4]
+          assert_equal "Тип: Стандарт", cells[5]
+          assert_equal %w[1 1 1 2026-11-30T10:00:00Z 2026-12-01T10:00:00Z], cells[6, 5]
+          assert_includes output, "## fulfillment_reports"
+          assert_includes output, "20450000000000"
+        end
+      end
+    end
+  end
+
+  def test_cancel_unwraps_a_data_envelope_when_rendering_a_detail_payload
+    with_server do |server|
+      seed_cancelable_fulfillment_request(server)
+      payload = %({"data": {"id": 10, "state": "cancelled", "request": {"id": 1, "product": {"name_uk": "Patch"}}, "reserved": 1, "printed": 1, "shipped": 1, "created_at": "2026-11-30T10:00:00Z", "updated_at": "2026-12-01T10:00:00Z"}})
+      server.path_failures["/api/fulfillment_requests/10/cancel"] = {HTTP::Status::CREATED, payload}
+
+      code, output, error = run_cli(
+        ["fulfillment-requests", "cancel", "10", "--format=json"],
+        api_env(server),
+      )
+      parsed = JSON.parse(output)
+
+      assert_equal 0, code
+      assert_empty error
+      assert_equal "cancelled", parsed["state"].as_s
+      assert_equal "Patch", parsed["product"].as_s
+      assert_equal "1", parsed["reserved"].as_s
+    end
+  end
+
+  def test_cancel_with_an_id_only_success_envelope_prints_the_concise_confirmation
+    ["text", "json", "markdown"].each do |output_format|
+      with_server do |server|
+        seed_cancelable_fulfillment_request(server)
+        server.path_failures["/api/fulfillment_requests/10/cancel"] = {
+          HTTP::Status::CREATED,
+          %({"success":true,"message":"Success!","id":10}),
+        }
+        args = ["fulfillment-requests", "cancel", "10"]
+        args << "--format=#{output_format}" unless output_format == "text"
+
+        code, output, error = run_cli(args, api_env(server))
+
+        assert_equal 0, code, output_format
+        assert_empty error, output_format
+        assert_equal 1, server.calls.size, output_format
+        refute server.calls.any? { |call| call.path == "/api/fulfillment_reports" }, output_format
+        case output_format
+        when "text"
+          assert_equal "id     10\nstate  cancelled\n", output
+        when "json"
+          expected = <<-JSON
+            {
+              "id": "10",
+              "state": "cancelled"
+            }
+            JSON
+          assert_equal "#{expected}\n", output
+        when "markdown"
+          expected = <<-MARKDOWN
+            | id  | state     |
+            | --- | --------- |
+            | 10  | cancelled |
+            MARKDOWN
+          assert_equal "#{expected}\n", output
+        end
+      end
+    end
+  end
+
+  def test_cancel_with_a_partial_or_mixed_success_envelope_prints_the_concise_confirmation
+    [
+      %({"success":true,"message":"Success!","state":"cancelled"}),
+      %({"id":10,"state":"cancelled"}),
+    ].each do |body|
+      ["text", "json", "markdown"].each do |output_format|
+        with_server do |server|
+          seed_cancelable_fulfillment_request(server)
+          server.path_failures["/api/fulfillment_requests/10/cancel"] = {HTTP::Status::CREATED, body}
+          args = ["fulfillment-requests", "cancel", "10"]
+          args << "--format=#{output_format}" unless output_format == "text"
+          label = "#{body} #{output_format}"
+
+          code, output, error = run_cli(args, api_env(server))
+
+          assert_equal 0, code, label
+          assert_empty error, label
+          assert_equal 1, server.calls.size, label
+          assert_equal "/api/fulfillment_requests/10/cancel", server.calls.first.path, label
+          refute server.calls.any? { |call| call.path == "/api/fulfillment_reports" }, label
+          refute server.calls.any?(&.path.starts_with?("/api/requests/")), label
+          case output_format
+          when "text"
+            assert_equal "id     10\nstate  cancelled\n", output, label
+          when "json"
+            expected = <<-JSON
+              {
+                "id": "10",
+                "state": "cancelled"
+              }
+              JSON
+            assert_equal "#{expected}\n", output, label
+          when "markdown"
+            expected = <<-MARKDOWN
+              | id  | state     |
+              | --- | --------- |
+              | 10  | cancelled |
+              MARKDOWN
+            assert_equal "#{expected}\n", output, label
+          end
+        end
+      end
+    end
+  end
+
+  def test_cancel_invalidates_cached_fulfillment_request_list_and_detail
+    with_server do |server|
+      seed_cancelable_fulfillment_request(server)
+      headers = HTTP::Headers.new
+      headers["Cache-Control"] = "max-age=60"
+      server.path_headers["/api/fulfillment_requests"] = headers
+      server.path_headers["/api/fulfillment_requests/10"] = headers
+      env = api_env(server)
+
+      code, output, error = run_cli(["fulfillment-requests", "list", "--format=json"], env)
+      assert_equal 0, code
+      assert_empty error
+      parsed_list = JSON.parse(output)
+      assert_equal "accepted", parsed_list[0]["state"].as_s
+      assert_equal "4", parsed_list[0]["reserved"].as_s
+
+      code, output, error = run_cli(["fulfillment-requests", "get", "10", "--format=json"], env)
+      assert_equal 0, code
+      assert_empty error
+      parsed_detail = JSON.parse(output)
+      assert_equal "accepted", parsed_detail["state"].as_s
+      assert_equal "4", parsed_detail["reserved"].as_s
+      assert_equal 1, server.calls.count { |call| call.method == "GET" && call.path == "/api/fulfillment_requests" }
+      assert_equal 1, server.calls.count { |call| call.method == "GET" && call.path == "/api/fulfillment_requests/10" }
+
+      code, output, error = run_cli(["fulfillment-requests", "cancel", "10", "--format=json"], env)
+      assert_equal 0, code
+      assert_empty error
+      expected = <<-JSON
+        {
+          "id": "10",
+          "state": "cancelled"
+        }
+        JSON
+      assert_equal "#{expected}\n", output
+
+      code, output, error = run_cli(["fulfillment-requests", "list", "--format=json"], env)
+      assert_equal 0, code
+      assert_empty error
+      parsed_list = JSON.parse(output)
+      assert_equal "cancelled", parsed_list[0]["state"].as_s
+      assert_equal "1", parsed_list[0]["reserved"].as_s
+
+      code, output, error = run_cli(["fulfillment-requests", "get", "10", "--format=json"], env)
+      assert_equal 0, code
+      assert_empty error
+      parsed_detail = JSON.parse(output)
+      assert_equal "cancelled", parsed_detail["state"].as_s
+      assert_equal "1", parsed_detail["reserved"].as_s
+      assert_equal "1", parsed_detail["printed"].as_s
+
+      assert_equal 2, server.calls.count { |call| call.method == "GET" && call.path == "/api/fulfillment_requests" }
+      assert_equal 2, server.calls.count { |call| call.method == "GET" && call.path == "/api/fulfillment_requests/10" }
     end
   end
 

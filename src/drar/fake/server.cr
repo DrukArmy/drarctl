@@ -1504,7 +1504,7 @@ module Drar
         target["updated_at"] = JSON::Any.new(Time.utc.to_rfc3339)
 
         context.response.status = HTTP::Status::CREATED
-        write_fulfillment_request(context, record)
+        context.response.print({success: true, message: "Success!"}.to_json)
       end
 
       # The states `POST /api/fulfillment_requests/:id/restore` accepts.
