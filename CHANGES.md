@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `fulfillment-reports list` shows the report `code` column.
 - A `drarctl` command line client: a command registry, one file per resource
   action, global flags, help at three widths, `text`/`json`/`markdown`
   formatters and shell-style exit codes.

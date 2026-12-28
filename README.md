@@ -488,8 +488,8 @@ WEBM audio formats and refuses unreadable, empty, unsupported or 100 MB-or-large
 files before the API call. `fulfillment-requests remove <attachment-id>`
 deletes one quality check attachment and prints its id. Both commands need the
 `manage:requests` scope.
-`fulfillment-reports list` takes `--fulfillment-request-id=ID` to show reports
-of one fulfillment request.
+`fulfillment-reports list` shows each report's `code` column and takes
+`--fulfillment-request-id=ID` to show reports of one fulfillment request.
 `fulfillment-reports get` prints the scalar fields as a table, with nested
 resources as sections in text; JSON and markdown keep the curated fields. The
 related request is resolved like the request detail views, showing its `product`

@@ -134,7 +134,7 @@ module Drar
           JSON.parse(%({"id": 10, "state": "approved", "request": {"id": 1, "product": {"name_uk": "Tourniquet"}, "product_variant": {"sku": "MEGA", "slug": "Standard", "options": [{"variant": "Type", "variant_uk": "Тип", "variant_en": "Type", "value": "Standard", "value_uk": "Стандарт", "value_en": "Standard"}]}}, "quality_check_passed": true, "reserved": 4, "printed": 2, "shipped": 1, "created_at": "2026-11-30T10:00:00Z", "updated_at": "2026-11-30T10:00:00Z"})),
         ]
         @fulfillment_report_records = [
-          JSON.parse(%({"id": 20, "request": {"id": 1}, "fulfillment_request": {"id": 10}, "quantity_sent": 2, "ttn": "20450000000000", "shipping_method": "np", "created_at": "2026-11-30T12:00:00Z"})),
+          JSON.parse(%({"id": 20, "code": "DA261223150735449", "request": {"id": 1}, "fulfillment_request": {"id": 10}, "quantity_sent": 2, "ttn": "20450000000000", "shipping_method": "np", "created_at": "2026-11-30T12:00:00Z"})),
         ]
         @attachment_records = [] of JSON::Any
         @discussion_thread_records = [

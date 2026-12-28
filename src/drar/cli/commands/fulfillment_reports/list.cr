@@ -60,6 +60,7 @@ module Drar
         records.map do |json|
           Record{
             "id"              => Fields.value(json, "id"),
+            "code"            => Fields.value(json, "code"),
             "request"         => Fields.value(json, "request", "id"),
             "quantity_sent"   => Fields.value(json, "quantity_sent"),
             "ttn"             => Fields.value(json, "ttn"),

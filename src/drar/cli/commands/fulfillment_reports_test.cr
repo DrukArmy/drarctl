@@ -55,9 +55,9 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
 
       expected = <<-TEXT
         Showing 1 of 1 fulfillment-reports
-        ID  REQUEST  QUANTITY_SENT  TTN             SHIPPING_METHOD  CREATED_AT
-        --  -------  -------------  --------------  ---------------  --------------------
-        20  1                    2  20450000000000  np               2026-11-30T12:00:00Z
+        ID  CODE               REQUEST  QUANTITY_SENT  TTN             SHIPPING_METHOD  CREATED_AT
+        --  -----------------  -------  -------------  --------------  ---------------  --------------------
+        20  DA261223150735449  1                    2  20450000000000  np               2026-11-30T12:00:00Z
         TEXT
 
       assert_equal 0, code
@@ -88,6 +88,8 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_equal 0, code
       assert_empty error
       assert_includes output, "#{ACCENT}20#{RESET}"
+      assert_includes output, "DA261223150735449"
+      refute_includes output, "#{ACCENT}DA261223150735449#{RESET}"
       assert_includes output, "#{ACCENT}1#{RESET}"
       assert_includes output, "#{ACCENT}20450000000000#{RESET}"
       refute_includes output, "#{ACCENT}np#{RESET}"
@@ -104,7 +106,7 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_equal 0, code
       assert_empty error
       refute_includes output, "\e["
-      assert_includes output, "REQUEST  QUANTITY_SENT  TTN"
+      assert_includes output, "ID  CODE               REQUEST  QUANTITY_SENT  TTN"
     end
   end
 
@@ -118,6 +120,7 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_equal 0, code
       assert_empty error
       assert_includes output, "#{KEY}id#{RESET}               #{ACCENT}20#{RESET}"
+      assert_includes output, "#{KEY}code#{RESET}             DA261223150735449"
       assert_includes output, "#{KEY}ttn#{RESET}              #{ACCENT}20450000000000#{RESET}"
       assert_includes output, "#{DIM}2026-11-30T12:00:00Z#{RESET}"
       assert_includes output, "#{BOLD}request#{RESET}"
@@ -138,6 +141,7 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_empty error
       refute_includes output, "\e["
       assert_includes output, "request\n  id  1\n"
+      assert_includes output, "code             DA261223150735449"
       assert_includes output, "ttn              20450000000000"
       refute_includes output, %({"id":1})
     end
@@ -175,6 +179,7 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_empty error
       assert_equal 1, parsed.as_a.size
       assert_equal "20", parsed[0]["id"].as_s
+      assert_equal "DA261223150735449", parsed[0]["code"].as_s
       assert_equal "1", parsed[0]["request"].as_s
       assert_equal "2", parsed[0]["quantity_sent"].as_s
       assert_equal "20450000000000", parsed[0]["ttn"].as_s
@@ -191,9 +196,9 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       )
 
       expected = <<-MARKDOWN
-        | id  | request | quantity_sent | ttn            | shipping_method | created_at           |
-        | --- | ------- | ------------: | -------------- | --------------- | -------------------- |
-        | 20  | 1       |             2 | 20450000000000 | np              | 2026-11-30T12:00:00Z |
+        | id  | code              | request | quantity_sent | ttn            | shipping_method | created_at           |
+        | --- | ----------------- | ------- | ------------: | -------------- | --------------- | -------------------- |
+        | 20  | DA261223150735449 | 1       |             2 | 20450000000000 | np              | 2026-11-30T12:00:00Z |
         MARKDOWN
 
       assert_equal 0, code
@@ -204,17 +209,17 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
   def test_list_right_aligns_quantity_sent_with_varying_widths_and_missing_values
     with_server do |server|
       server.fulfillment_report_records.clear
-      server.fulfillment_report_records << JSON.parse(%({"id": 20, "request": {"id": 1}, "quantity_sent": 12345, "ttn": "20450000000000", "shipping_method": "np", "created_at": "2026-11-30T12:00:00Z"}))
+      server.fulfillment_report_records << JSON.parse(%({"id": 20, "code": "DA261223150735449", "request": {"id": 1}, "quantity_sent": 12345, "ttn": "20450000000000", "shipping_method": "np", "created_at": "2026-11-30T12:00:00Z"}))
       server.fulfillment_report_records << JSON.parse(%({"id": 21, "request": {"id": 2}, "created_at": "2026-11-30T13:00:00Z"}))
 
       code, output, error = run_cli(["fulfillment-reports", "list"], api_env(server))
 
       expected = <<-TEXT
         Showing 2 of 2 fulfillment-reports
-        ID  REQUEST  QUANTITY_SENT  TTN             SHIPPING_METHOD  CREATED_AT
-        --  -------  -------------  --------------  ---------------  --------------------
-        20  1                12345  20450000000000  np               2026-11-30T12:00:00Z
-        21  2                                                        2026-11-30T13:00:00Z
+        ID  CODE               REQUEST  QUANTITY_SENT  TTN             SHIPPING_METHOD  CREATED_AT
+        --  -----------------  -------  -------------  --------------  ---------------  --------------------
+        20  DA261223150735449  1                12345  20450000000000  np               2026-11-30T12:00:00Z
+        21                     2                                                        2026-11-30T13:00:00Z
         TEXT
 
       assert_equal 0, code
@@ -224,10 +229,48 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       code, output, error = run_cli(["fulfillment-reports", "list", "--format=markdown"], api_env(server))
 
       expected = <<-MARKDOWN
-        | id  | request | quantity_sent | ttn            | shipping_method | created_at           |
-        | --- | ------- | ------------: | -------------- | --------------- | -------------------- |
-        | 20  | 1       |         12345 | 20450000000000 | np              | 2026-11-30T12:00:00Z |
-        | 21  | 2       |               |                |                 | 2026-11-30T13:00:00Z |
+        | id  | code              | request | quantity_sent | ttn            | shipping_method | created_at           |
+        | --- | ----------------- | ------- | ------------: | -------------- | --------------- | -------------------- |
+        | 20  | DA261223150735449 | 1       |         12345 | 20450000000000 | np              | 2026-11-30T12:00:00Z |
+        | 21  |                   | 2       |               |                |                 | 2026-11-30T13:00:00Z |
+        MARKDOWN
+
+      assert_equal 0, code
+      assert_equal "#{expected}\n", output
+      assert_empty error
+    end
+  end
+
+  def test_list_renders_missing_or_null_codes_as_blank_cells
+    with_server do |server|
+      server.fulfillment_report_records.clear
+      server.fulfillment_report_records << JSON.parse(%({"id": 20, "code": "DA261223150735449", "request": {"id": 1}, "quantity_sent": 2, "ttn": "20450000000000", "shipping_method": "np", "created_at": "2026-11-30T12:00:00Z"}))
+      server.fulfillment_report_records << JSON.parse(%({"id": 21, "code": null, "request": {"id": 2}, "quantity_sent": 3, "ttn": "20450000000021", "shipping_method": "np", "created_at": "2026-11-30T13:00:00Z"}))
+      server.fulfillment_report_records << JSON.parse(%({"id": 22, "request": {"id": 3}, "quantity_sent": 4, "ttn": "20450000000022", "shipping_method": "np", "created_at": "2026-11-30T14:00:00Z"}))
+
+      code, output, error = run_cli(["fulfillment-reports", "list"], api_env(server))
+
+      expected = <<-TEXT
+        Showing 3 of 3 fulfillment-reports
+        ID  CODE               REQUEST  QUANTITY_SENT  TTN             SHIPPING_METHOD  CREATED_AT
+        --  -----------------  -------  -------------  --------------  ---------------  --------------------
+        20  DA261223150735449  1                    2  20450000000000  np               2026-11-30T12:00:00Z
+        21                     2                    3  20450000000021  np               2026-11-30T13:00:00Z
+        22                     3                    4  20450000000022  np               2026-11-30T14:00:00Z
+        TEXT
+
+      assert_equal 0, code
+      assert_equal "#{expected}\n", output
+      assert_empty error
+
+      code, output, error = run_cli(["fulfillment-reports", "list", "--format=markdown"], api_env(server))
+
+      expected = <<-MARKDOWN
+        | id  | code              | request | quantity_sent | ttn            | shipping_method | created_at           |
+        | --- | ----------------- | ------- | ------------: | -------------- | --------------- | -------------------- |
+        | 20  | DA261223150735449 | 1       |             2 | 20450000000000 | np              | 2026-11-30T12:00:00Z |
+        | 21  |                   | 2       |             3 | 20450000000021 | np              | 2026-11-30T13:00:00Z |
+        | 22  |                   | 3       |             4 | 20450000000022 | np              | 2026-11-30T14:00:00Z |
         MARKDOWN
 
       assert_equal 0, code
@@ -271,6 +314,7 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
 
       scalars = <<-TEXT
         id               20
+        code             DA261223150735449
         quantity_sent    2
         ttn              20450000000000
         shipping_method  np
@@ -300,6 +344,7 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
 
       assert_equal 0, code
       assert_equal "20", parsed["id"].as_s
+      assert_equal "DA261223150735449", parsed["code"].as_s
       assert_equal "1", parsed["request"].as_s
       assert_equal "Tourniquet", parsed["product"].as_s
       assert_equal %({"id":10}), parsed["fulfillment_request"].as_s
@@ -325,8 +370,9 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_equal 3, lines.size
       headings = markdown_cells(lines[0])
       cells = markdown_cells(lines[2])
-      assert_equal %w[id request product quantity_sent ttn shipping_method created_at fulfillment_request].sort, headings.sort
+      assert_equal %w[id code request product quantity_sent ttn shipping_method created_at fulfillment_request].sort, headings.sort
       assert_equal "20", cells[headings.index("id").not_nil!]
+      assert_equal "DA261223150735449", cells[headings.index("code").not_nil!]
       assert_equal "1", cells[headings.index("request").not_nil!]
       assert_equal "Tourniquet", cells[headings.index("product").not_nil!]
       assert_equal "2", cells[headings.index("quantity_sent").not_nil!]
