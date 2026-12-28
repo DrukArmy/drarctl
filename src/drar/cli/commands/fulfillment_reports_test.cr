@@ -275,6 +275,7 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
         ttn              20450000000000
         shipping_method  np
         created_at       2026-11-30T12:00:00Z
+        product          Tourniquet
         TEXT
 
       assert_equal 0, code
@@ -284,7 +285,8 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_equal ["  id  10"], section(output, "fulfillment_request")
       refute_includes output, %({"id":1})
       refute_includes output, %({"id":10})
-      assert_equal "#{Drar::Client::FULFILLMENT_REPORTS_PATH}/20", server.calls.last.path
+      assert_equal ["GET /api/fulfillment_reports/20", "GET /api/requests/1"],
+        server.calls.map { |call| "#{call.method} #{call.path}" }
     end
   end
 
@@ -298,10 +300,15 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
 
       assert_equal 0, code
       assert_equal "20", parsed["id"].as_s
-      assert_equal %({"id":1}), parsed["request"].as_s
+      assert_equal "1", parsed["request"].as_s
+      assert_equal "Tourniquet", parsed["product"].as_s
       assert_equal %({"id":10}), parsed["fulfillment_request"].as_s
       assert_equal "20450000000000", parsed["ttn"].as_s
       assert_equal "np", parsed["shipping_method"].as_s
+      refute parsed.as_h.has_key?("request_product")
+      refute parsed.as_h.has_key?("product_variant")
+      refute parsed.as_h.has_key?("variant")
+      refute parsed.as_h.has_key?("options")
     end
   end
 
@@ -318,14 +325,17 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_equal 3, lines.size
       headings = markdown_cells(lines[0])
       cells = markdown_cells(lines[2])
-      assert_equal %w[id request quantity_sent ttn shipping_method created_at fulfillment_request].sort, headings.sort
+      assert_equal %w[id request product quantity_sent ttn shipping_method created_at fulfillment_request].sort, headings.sort
       assert_equal "20", cells[headings.index("id").not_nil!]
-      assert_equal %({"id":1}), cells[headings.index("request").not_nil!]
+      assert_equal "1", cells[headings.index("request").not_nil!]
+      assert_equal "Tourniquet", cells[headings.index("product").not_nil!]
       assert_equal "2", cells[headings.index("quantity_sent").not_nil!]
       assert_equal "20450000000000", cells[headings.index("ttn").not_nil!]
       assert_equal "np", cells[headings.index("shipping_method").not_nil!]
       assert_equal "2026-11-30T12:00:00Z", cells[headings.index("created_at").not_nil!]
       assert_equal %({"id":10}), cells[headings.index("fulfillment_request").not_nil!]
+      refute_includes headings, "request_product"
+      refute_includes headings, "product_variant"
     end
   end
 
@@ -465,12 +475,17 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_equal 0, code
       assert_empty error
 
-      titles = %w[request fulfillment_request request_product images tracking_entries tags mixed]
+      titles = %w[fulfillment_request images tracking_entries tags mixed request]
       titles.each do |title|
         assert_includes output.lines, title, "missing section #{title}:\n#{output}"
       end
       title_indexes = titles.map { |title| output.lines.index(title).not_nil! }
-      assert_equal title_indexes.sort, title_indexes, "sections should keep API order:\n#{output}"
+      assert_equal title_indexes.sort, title_indexes, "sections should keep curated order:\n#{output}"
+      refute output.lines.any? { |line| line.rstrip == "request_product" }
+      refute output.lines.any? { |line| line.rstrip == "product_variant" }
+      assert_equal "Tourniquet", flat_field(output, "product")
+      refute_includes output, "PRD-7"
+      assert_equal 1, server.calls.count { |call| call.method == "GET" && call.path == "/api/requests/1" }
 
       request_lines = section(output, "request")
       assert request_lines.any?(&.matches?(/\A  id\s+1\z/))
@@ -505,10 +520,6 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert tracking.any? { |line| line.lstrip.matches?(/\Atracking_number\s+20450000000009\z/) }
       assert tracking.any? { |line| line.lstrip.matches?(/\Aupdated_at\s+2024-10-27T03:33:20Z\z/) }
       refute tracking.any?(&.includes?("1730000000")), "the epoch should be shown as RFC 3339:\n#{tracking.join("\n")}"
-
-      product = section(output, "request_product")
-      assert product.any?(&.matches?(/\A  code\s+PRD-7\z/))
-      assert product.any?(&.matches?(/\A  name\s+Tourniquet\z/))
 
       tags = section(output, "tags")
       assert tags.any? { |line| line.lstrip == "- fragile" }
@@ -547,9 +558,13 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_equal 0, code
       assert_empty error
       assert_equal "22", parsed["id"].as_s
-      assert_equal %({"id":1}), parsed["request"].as_s
-      assert_equal %({"code":"PRD-7","name":"Tourniquet"}), parsed["request_product"].as_s
+      assert_equal "1", parsed["request"].as_s
+      assert_equal "Tourniquet", parsed["product"].as_s
       assert parsed["fulfillment_request"].as_s.includes?(%("quality_checks":[{"id":71))
+      refute parsed.as_h.has_key?("request_product")
+      refute parsed.as_h.has_key?("product_variant")
+      refute parsed.as_h.has_key?("variant")
+      refute parsed.as_h.has_key?("options")
       assert_nil parsed["ttn"].raw
       assert_nil parsed["fulfillment_request_comment"].raw
 
@@ -580,10 +595,82 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_equal 3, lines.size
       headings = markdown_cells(lines[0])
       cells = markdown_cells(lines[2])
-      assert_equal %({"id":1}), cells[headings.index("request").not_nil!]
+      assert_equal "1", cells[headings.index("request").not_nil!]
+      assert_equal "Tourniquet", cells[headings.index("product").not_nil!]
       assert cells[headings.index("fulfillment_request").not_nil!].starts_with?(%({"id":10))
       assert cells[headings.index("images").not_nil!].starts_with?(%({"id":31))
       assert_equal "fragile, priority", cells[headings.index("tags").not_nil!]
+      refute_includes headings, "request_product"
+      refute_includes headings, "product_variant"
+    end
+  end
+
+  def test_get_curates_embedded_product_variant_and_options_without_fetching_the_request
+    with_server do |server|
+      server.fulfillment_report_records.clear
+      server.fulfillment_report_records << JSON.parse(<<-JSON)
+        {
+          "id": 24,
+          "request": {
+            "id": 1,
+            "product": {"name_uk": "Tourniquet"},
+            "product_variant": {
+              "sku": "MEGA",
+              "slug": "Standard",
+              "options": [
+                {"variant": "Тип", "variant_uk": "Тип", "value": "Стандарт", "value_uk": "Стандарт"}
+              ]
+            }
+          },
+          "request_product": {"code": "PRD-7", "name_uk": "Tourniquet"},
+          "product_variant": {"sku": "STALE"},
+          "quantity_sent": 2,
+          "created_at": "2026-11-30T12:00:00Z"
+        }
+        JSON
+
+      code, output, error = run_cli(
+        ["fulfillment-reports", "get", "24", "--format=json"],
+        api_env(server),
+      )
+      parsed = JSON.parse(output)
+
+      assert_equal 0, code
+      assert_empty error
+      assert_equal "1", parsed["request"].as_s
+      assert_equal "Tourniquet", parsed["product"].as_s
+      assert_equal "MEGA (Тип: Стандарт)", parsed["variant"].as_s
+      assert_equal "Тип: Стандарт", parsed["options"].as_s
+      refute parsed.as_h.has_key?("request_product")
+      refute parsed.as_h.has_key?("product_variant")
+
+      code, output, error = run_cli(
+        ["fulfillment-reports", "get", "24", "--format=markdown"],
+        api_env(server),
+      )
+      lines = output.chomp.split("\n")
+      headings = markdown_cells(lines[0])
+      cells = markdown_cells(lines[2])
+
+      assert_equal 0, code
+      assert_empty error
+      assert_equal "1", cells[headings.index("request").not_nil!]
+      assert_equal "Tourniquet", cells[headings.index("product").not_nil!]
+      assert_equal "MEGA (Тип: Стандарт)", cells[headings.index("variant").not_nil!]
+      assert_equal "Тип: Стандарт", cells[headings.index("options").not_nil!]
+      refute_includes headings, "request_product"
+      refute_includes headings, "product_variant"
+
+      code, output, error = run_cli(["fulfillment-reports", "get", "24"], api_env(server))
+
+      assert_equal 0, code
+      assert_empty error
+      assert_equal "Tourniquet", flat_field(output, "product")
+      assert_equal "MEGA (Тип: Стандарт)", flat_field(output, "variant")
+      assert_equal "Тип: Стандарт", flat_field(output, "options")
+      refute_includes output, "PRD-7"
+      refute_includes output, "STALE"
+      refute server.calls.any? { |call| call.path == "/api/requests/1" }
     end
   end
 
@@ -808,8 +895,11 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
 
         assert_equal 0, code, value
         assert_empty error, value
-        body = JSON.parse(server.calls.last.body.not_nil!)
+        post = server.calls.find { |call| call.method == "POST" && call.path == "/api/fulfillment_reports" }
+        refute_nil post, value
+        body = JSON.parse(post.not_nil!.body.not_nil!)
         assert_equal value.to_i, body["quantity_sent"].as_i, value
+        assert_equal 1, server.calls.count { |call| call.method == "GET" && call.path == "/api/requests/1" }, value
       end
     end
   end
@@ -829,7 +919,9 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
 
       assert_equal 0, code
       assert_empty error
-      body = JSON.parse(server.calls.last.body.not_nil!)
+      post = server.calls.find { |call| call.method == "POST" && call.path == "/api/fulfillment_reports" }
+      refute_nil post
+      body = JSON.parse(post.not_nil!.body.not_nil!)
       assert_equal comment, body["fulfillment_request_comment"].as_s
     end
   end
@@ -843,8 +935,9 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
 
       assert_equal 0, code
       assert_empty error
-      assert_equal 1, server.calls.size
-      call = server.calls.last
+      assert_equal ["POST /api/fulfillment_reports", "GET /api/requests/1"],
+        server.calls.map { |call| "#{call.method} #{call.path}" }
+      call = server.calls.first
       assert_equal "POST", call.method
       assert_equal "/api/fulfillment_reports", call.path
       assert_equal "Bearer fake-access-token", call.headers["Authorization"]?
@@ -893,7 +986,9 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
 
       assert_equal 0, code
       assert_empty error
-      body = JSON.parse(server.calls.last.body.not_nil!)
+      post = server.calls.find { |call| call.method == "POST" && call.path == "/api/fulfillment_reports" }
+      refute_nil post
+      body = JSON.parse(post.not_nil!.body.not_nil!)
       assert_equal %w[
         fulfillment_request_comment
         fulfillment_request_id
@@ -929,7 +1024,10 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
 
       assert_includes output, "fulfillment_request\n  id  10\n"
       assert_includes output, "request\n  id  1\n"
-      assert_includes output, "request_product\n  name_uk  Tourniquet\n"
+      assert_equal "Tourniquet", flat_field(output, "product")
+      refute output.lines.any? { |line| line.rstrip == "request_product" }
+      refute output.lines.any? { |line| line.rstrip == "product_variant" }
+      refute_includes output, "name_uk"
 
       ["images", "check_quality_images", "tracking_entries"].each do |field|
         refute output.lines.any? { |line| line.rstrip == field },
@@ -964,7 +1062,7 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       %w[
         id code quality quality_notes pressman_quantity_sent quantity_sent
         product_print_weight weight ttn ttn_status shipping_method
-        fulfillment_request_comment fulfillment_request request request_product
+        fulfillment_request_comment fulfillment_request request product
         images check_quality_images tracking_entries created_at
       ].each do |field|
         assert parsed.as_h.has_key?(field), "the JSON output is missing #{field}:\n#{output}"
@@ -976,8 +1074,10 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_equal "np", parsed["shipping_method"].as_s
       assert_equal "Looks good", parsed["fulfillment_request_comment"].as_s
       assert_equal %({"id":10}), parsed["fulfillment_request"].as_s
-      assert_equal %({"id":1}), parsed["request"].as_s
-      assert_equal %({"name_uk":"Tourniquet"}), parsed["request_product"].as_s
+      assert_equal "1", parsed["request"].as_s
+      assert_equal "Tourniquet", parsed["product"].as_s
+      refute parsed.as_h.has_key?("request_product")
+      refute parsed.as_h.has_key?("product_variant")
       assert_empty parsed["images"].as_a
       assert_empty parsed["check_quality_images"].as_a
       assert_empty parsed["tracking_entries"].as_a
@@ -1026,11 +1126,13 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       %w[
         id code quality quality_notes pressman_quantity_sent quantity_sent
         product_print_weight weight ttn ttn_status shipping_method
-        fulfillment_request_comment fulfillment_request request request_product
+        fulfillment_request_comment fulfillment_request request product
         images check_quality_images tracking_entries created_at
       ].each do |field|
         assert_includes header, field
       end
+      refute_includes header, "request_product"
+      refute_includes header, "product_variant"
       assert_includes lines[1], "---:"
       assert_includes lines[2], "21"
       assert_includes lines[2], "np"
@@ -1038,8 +1140,8 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
 
       cells = markdown_cells(lines[2])
       assert_equal %({"id":10}), cells[header.index("fulfillment_request").not_nil!]
-      assert_equal %({"id":1}), cells[header.index("request").not_nil!]
-      assert_equal %({"name_uk":"Tourniquet"}), cells[header.index("request_product").not_nil!]
+      assert_equal "1", cells[header.index("request").not_nil!]
+      assert_equal "Tourniquet", cells[header.index("product").not_nil!]
 
       get_code, get_output, get_error = run_cli(
         ["fulfillment-reports", "get", "21", "--format=markdown"],
@@ -1287,9 +1389,12 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
 
         assert_equal 0, code, value
         assert_empty error, value
-        body = JSON.parse(server.calls.last.body.not_nil!)
+        put = server.calls.find { |call| call.method == "PUT" && call.path == "/api/fulfillment_reports/20" }
+        refute_nil put, value
+        body = JSON.parse(put.not_nil!.body.not_nil!)
         assert_equal ["quantity_sent"], body.as_h.keys, value
         assert_equal value.to_i, body["quantity_sent"].as_i, value
+        assert_equal 1, server.calls.count { |call| call.method == "GET" && call.path == "/api/requests/1" }, value
       end
     end
   end
@@ -1314,7 +1419,9 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
 
       assert_equal 0, code
       assert_empty error
-      body = JSON.parse(server.calls.last.body.not_nil!)
+      put = server.calls.find { |call| call.method == "PUT" && call.path == "/api/fulfillment_reports/20" }
+      refute_nil put
+      body = JSON.parse(put.not_nil!.body.not_nil!)
       assert_equal ["fulfillment_request_comment"], body.as_h.keys
       assert_equal comment, body["fulfillment_request_comment"].as_s
     end
@@ -1345,7 +1452,9 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
 
         assert_equal 0, code, value
         assert_empty error, value
-        body = JSON.parse(server.calls.last.body.not_nil!)
+        put = server.calls.find { |call| call.method == "PUT" && call.path == "/api/fulfillment_reports/20" }
+        refute_nil put, value
+        body = JSON.parse(put.not_nil!.body.not_nil!)
         assert_equal value, body["ttn"].as_s, value
       end
     end
@@ -1373,7 +1482,9 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
 
         assert_equal 0, code, value
         assert_empty error, value
-        body = JSON.parse(server.calls.last.body.not_nil!)
+        put = server.calls.find { |call| call.method == "PUT" && call.path == "/api/fulfillment_reports/20" }
+        refute_nil put, value
+        body = JSON.parse(put.not_nil!.body.not_nil!)
         assert_equal ["shipping_method"], body.as_h.keys, value
         assert_equal value, body["shipping_method"].as_s, value
       end
@@ -1416,9 +1527,10 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
 
         assert_equal 0, code, flags.join(" ")
         assert_empty error, flags.join(" ")
-        assert_equal 1, server.calls.size, flags.join(" ")
+        assert_equal ["PUT /api/fulfillment_reports/20", "GET /api/requests/1"],
+          server.calls.map { |call| "#{call.method} #{call.path}" }, flags.join(" ")
 
-        call = server.calls.last
+        call = server.calls.first
         assert_equal "PUT", call.method, flags.join(" ")
         assert_equal "/api/fulfillment_reports/20", call.path, flags.join(" ")
         body = JSON.parse(call.body.not_nil!)
@@ -1443,8 +1555,9 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
 
       assert_equal 0, code
       assert_empty error
-      assert_equal 1, server.calls.size
-      call = server.calls.last
+      assert_equal ["PUT /api/fulfillment_reports/20", "GET /api/requests/1"],
+        server.calls.map { |call| "#{call.method} #{call.path}" }
+      call = server.calls.first
       assert_equal "PUT", call.method
       assert_equal "/api/fulfillment_reports/20", call.path
       assert_equal "Bearer #{server.access_token}", call.headers["Authorization"]?
@@ -1480,6 +1593,7 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_equal "np", flat_field(output, "shipping_method")
       assert_equal "Looks good", flat_field(output, "fulfillment_request_comment")
       assert_equal "2026-11-30T12:00:00Z", flat_field(output, "created_at")
+      assert_equal "Tourniquet", flat_field(output, "product")
 
       refute output.lines.any?(&.starts_with?("request  {"))
       refute_includes output, %({"id":1})
@@ -1506,20 +1620,23 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       parsed = JSON.parse(output)
 
       %w[
-        id request fulfillment_request quantity_sent ttn ttn_status shipping_method
+        id request product fulfillment_request quantity_sent ttn ttn_status shipping_method
         fulfillment_request_comment created_at
       ].each do |field|
         assert parsed.as_h.has_key?(field), "the JSON output is missing #{field}:\n#{output}"
       end
 
       assert_equal "20", parsed["id"].as_s
-      assert_equal %({"id":1}), parsed["request"].as_s
+      assert_equal "1", parsed["request"].as_s
+      assert_equal "Tourniquet", parsed["product"].as_s
       assert_equal "5", parsed["quantity_sent"].as_s
       assert_equal "20450000000001", parsed["ttn"].as_s
       assert_equal "untracked", parsed["ttn_status"].as_s
       assert_equal "np", parsed["shipping_method"].as_s
       assert_equal "Looks good", parsed["fulfillment_request_comment"].as_s
       assert_equal "2026-11-30T12:00:00Z", parsed["created_at"].as_s
+      refute parsed.as_h.has_key?("request_product")
+      refute parsed.as_h.has_key?("product_variant")
     end
   end
 
@@ -1544,11 +1661,13 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
 
       header = lines[0].split('|').map(&.strip).reject(&.empty?)
       %w[
-        id request fulfillment_request quantity_sent ttn ttn_status shipping_method
+        id request product fulfillment_request quantity_sent ttn ttn_status shipping_method
         fulfillment_request_comment created_at
       ].each do |field|
         assert_includes header, field
       end
+      refute_includes header, "request_product"
+      refute_includes header, "product_variant"
       assert_includes lines[1], "---:"
       assert_includes lines[2], "20"
       assert_includes lines[2], "20450000000001"
@@ -1556,7 +1675,8 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_includes lines[2], "Looks good"
 
       cells = markdown_cells(lines[2])
-      assert_equal %({"id":1}), cells[header.index("request").not_nil!]
+      assert_equal "1", cells[header.index("request").not_nil!]
+      assert_equal "Tourniquet", cells[header.index("product").not_nil!]
       assert_equal %({"id":10}), cells[header.index("fulfillment_request").not_nil!]
     end
   end

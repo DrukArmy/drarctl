@@ -2412,7 +2412,7 @@ class CLICommandsRequestsTest < Minitest::Test
     end
   end
 
-  def test_get_in_json_and_markdown_keep_options_immediately_after_product_variant
+  def test_get_in_json_and_markdown_keep_options_immediately_after_variant
     with_server do |server|
       server.request_records << JSON.parse(%({"id": 1083, "state": "confirmed", "product": {"name_uk": "Заготовка"}, "product_variant": {"sku": "MEGA", "slug": "Standard", "options": [{"variant": "Детонатор", "variant_uk": "Детонатор", "variant_en": "", "value": "КД-8С", "value_uk": "КД-8С", "value_en": ""}]}}))
 
@@ -2422,15 +2422,22 @@ class CLICommandsRequestsTest < Minitest::Test
 
       assert_equal 0, code
       assert_empty error
-      assert_equal keys.index("product_variant").not_nil! + 1, keys.index("options").not_nil!
+      assert_equal keys.index("variant").not_nil! + 1, keys.index("options").not_nil!
+      assert_equal "MEGA (Детонатор: КД-8С)", parsed["variant"].as_s
       assert_equal "Детонатор: КД-8С", parsed["options"].as_s
+      refute_includes keys, "product_variant"
 
       code, output, error = run_cli(["requests", "get", "1083", "--format=markdown"], api_env(server))
-      headings = output.lines[0].split('|')[1...-1].map(&.strip)
+      lines = output.lines
+      headings = lines[0].split('|')[1...-1].map(&.strip)
+      cells = lines[2].split('|')[1...-1].map(&.strip)
 
       assert_equal 0, code
       assert_empty error
-      assert_equal headings.index("product_variant").not_nil! + 1, headings.index("options").not_nil!
+      assert_equal headings.index("variant").not_nil! + 1, headings.index("options").not_nil!
+      assert_equal "MEGA (Детонатор: КД-8С)", cells[headings.index("variant").not_nil!]
+      assert_equal "Детонатор: КД-8С", cells[headings.index("options").not_nil!]
+      refute_includes headings, "product_variant"
     end
   end
 

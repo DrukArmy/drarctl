@@ -31,9 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `quality_check` as a single field line showing `passed` or `not passed` when
   the result is present, and keeps `quality_check_passed` and
   `quality_check_comment` in JSON/markdown.
-- `fulfillment-requests get|create|update|archive|unarchive` show the related
-  request's `print_specs` as the same curated section as `requests get` (and
-  in JSON/markdown), preferring embedded specs and otherwise reading
+- `fulfillment-requests get|create|update|cancel|archive|unarchive` show the
+  related request's `print_specs` as the same curated section as `requests get`
+  (and in JSON/markdown), preferring embedded specs and otherwise reading
   `/api/requests/<id>/print_specs` through the client cache.
 - `fulfillment-requests create` creates a fulfillment request from an existing
   request with a reserved quantity and optional print time and printer id
@@ -182,7 +182,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   narrows the records locally.
 - `notifications list --unread` takes an optional boolean, and `notifications
   read` prints its record under `id` instead of `user_notification_id`.
-- `fulfillment-requests get|create|update|archive|unarchive` show related
+- `fulfillment-requests get|create|update|cancel|archive|unarchive` show related
   fulfillment reports from `fulfillment_reports`, or fetch them from
   `/api/fulfillment_reports?fulfillment_request_id=<id>` when the payload omits
   the field. Related reports keep useful scalar fields and tracking entries,
@@ -191,10 +191,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the reports, and no reports omits the section. `fulfillment-reports list`
   takes `--fulfillment-request-id=ID` and filters locally too; creating or
   updating a report invalidates the cached fulfillment-request detail.
-- `fulfillment-reports get`, `create` and `update` print nested resources
-  (fulfillment request, request, request product, images, quality checks and
-  tracking entries) as titled sections in text output instead of raw JSON.
-  JSON and markdown still print every field.
+- `fulfillment-reports get`, `create` and `update` resolve the related request
+  and show its `product`, `variant` and `options` like the request detail views,
+  replacing the raw request and request-product payloads with the request id.
+  Nested resources (fulfillment request, request, images, quality checks and
+  tracking entries) print as titled sections in text; JSON and markdown keep the
+  curated fields.
 - Help shows `--discussable-id=ID|CODE` and `--commentable-id=ID|CODE`, the
   values those flags accept. `discussion-threads update` marks its fields
   optional and asks for at least one.

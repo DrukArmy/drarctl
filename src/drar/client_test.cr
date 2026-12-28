@@ -706,7 +706,7 @@ class ClientTest < Minitest::Test
         "printed"               => 3,
         "archived"              => false,
         "time_to_print"         => 90,
-        "printer_model_id"      => 10,
+        "printer_id"            => 10,
         "touch"                 => false,
         "quality_check_comment" => "Looks good",
       })
@@ -716,12 +716,12 @@ class ClientTest < Minitest::Test
       assert_equal "/api/fulfillment_requests/10", call.path
       assert_equal "Bearer #{server.access_token}", call.headers["Authorization"]?
       body = JSON.parse(call.body.not_nil!)
-      assert_equal %w[archived printed printer_model_id quality_check_comment reserved time_to_print touch], body.as_h.keys.sort!
+      assert_equal %w[archived printed printer_id quality_check_comment reserved time_to_print touch], body.as_h.keys.sort!
       assert_equal 6, body["reserved"].as_i
       assert_equal 3, body["printed"].as_i
       assert_equal false, body["archived"].as_bool
       assert_equal 90, body["time_to_print"].as_i
-      assert_equal 10, body["printer_model_id"].as_i
+      assert_equal 10, body["printer_id"].as_i
       assert_equal false, body["touch"].as_bool
       assert_equal "Looks good", body["quality_check_comment"].as_s
 
@@ -730,7 +730,7 @@ class ClientTest < Minitest::Test
       assert_equal 3, updated["printed"].as_i
       assert_equal false, updated["archived"].as_bool
       assert_equal 90, updated["time_to_print"].as_i
-      assert_equal 10, updated["printer_model_id"].as_i
+      assert_equal 10, updated["printer_id"].as_i
       assert_equal "Looks good", updated["quality_check_comment"].as_s
     end
   end
@@ -816,10 +816,10 @@ class ClientTest < Minitest::Test
 
   def test_update_fulfillment_request_rejects_non_integer_numeric_fields
     {
-      "reserved"         => ["abc", 1.5],
-      "printed"          => ["abc", 1.5],
-      "time_to_print"    => ["abc", 1.5],
-      "printer_model_id" => ["abc", 1.5],
+      "reserved"      => ["abc", 1.5],
+      "printed"       => ["abc", 1.5],
+      "time_to_print" => ["abc", 1.5],
+      "printer_id"    => ["abc", 1.5],
     }.each do |field, values|
       values.each do |value|
         assert_update_field_error({field => value}, field, "invalid", "is not a number")

@@ -83,6 +83,9 @@ module Drar
         if formatter.is_a?(TextFormatter)
           CuratorContacts.drop_fields(curated, request)
           RequestDetails.drop_fields(curated)
+          if state = RequestDetails.quality_check_state(RequestDetails.quality_check_value(data, request))
+            curated["quality_check"] = state
+          end
           formatter.single output, curated
           color = formatter.as(TextFormatter).color?(output)
           RequestDetails.print_description(output, request, color)
@@ -90,7 +93,6 @@ module Drar
           RequestDetails.print_print_specs(output, print_specs, color)
           CuratorContacts.print_section(output, request, color)
           RequestDetails.print_fulfillment_reports(output, reports, color)
-          RequestDetails.print_quality_check(output, data, request, color, show_passed: true)
         elsif formatter.is_a?(MarkdownFormatter)
           markdown = curated.dup
           if reports.empty?

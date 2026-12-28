@@ -417,7 +417,7 @@ request win, otherwise a print request reads
 `/api/requests/<id>/print_specs` through the HTTP cache, and an unavailable
 lookup omits the section. JSON and markdown keep the
 structured fields. Every fulfillment-request command that prints the curated
-record (`get`, `create`, `update`, `archive`, `unarchive`) includes
+record (`get`, `create`, `update`, `cancel`, `archive`, `unarchive`) includes
 these sections.
 Related reports come from the payload's `fulfillment_reports`, or are fetched
 from `/api/fulfillment_reports?fulfillment_request_id=<id>` when the field is
@@ -491,7 +491,9 @@ deletes one quality check attachment and prints its id. Both commands need the
 `fulfillment-reports list` takes `--fulfillment-request-id=ID` to show reports
 of one fulfillment request.
 `fulfillment-reports get` prints the scalar fields as a table, with nested
-resources as sections in text; JSON and markdown keep every field.
+resources as sections in text; JSON and markdown keep the curated fields. The
+related request is resolved like the request detail views, showing its `product`
+and `variant`/`options` instead of the raw request or request-product payloads.
 `fulfillment-reports create` adds a fulfillment report to a fulfillment request.
 It takes `--fulfillment-request-id=ID` and `--quantity=N` (1 to 100000), plus
 optional `--comment=TEXT` (max 2000 characters). It validates the flags before
@@ -710,12 +712,11 @@ ttn_status                   untracked
 shipping_method              np
 fulfillment_request_comment  Looks good
 created_at                   2026-12-23T11:27:34Z
+product                      Tourniquet
 fulfillment_request
   id  11
 request
   id  1
-request_product
-  name_uk  Tourniquet
 ...
 ```
 
