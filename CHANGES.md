@@ -197,10 +197,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `fulfillment-requests get|create|update|cancel|archive|unarchive` show related
   fulfillment reports from `fulfillment_reports`, or fetch them from
   `/api/fulfillment_reports?fulfillment_request_id=<id>` when the payload omits
-  the field. Related reports keep useful scalar fields and tracking entries,
-  dropping nested request and product payloads. Text renders each report as a
-  nested block, markdown adds a `fulfillment_reports` report table, JSON keeps
-  the reports, and no reports omits the section. `fulfillment-reports list`
+  the field. Related reports keep useful scalar fields and tracking entries in
+  JSON and markdown, dropping nested request and product payloads. Text shows
+  only `code`, `ttn` (even when blank), `quantity_sent`, `quality`,
+  `ttn_status`, `shipping_method` and `created_at` per report, leaving out
+  fields already shown elsewhere. Markdown adds a `fulfillment_reports` report
+  table, JSON keeps the structured reports, and no reports omits the section.
+  `fulfillment-reports list`
   takes `--fulfillment-request-id=ID` and filters locally too; creating or
   updating a report invalidates the cached fulfillment-request detail.
 - `fulfillment-reports get`, `create` and `update` resolve the related request

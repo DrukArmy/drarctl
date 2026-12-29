@@ -26,6 +26,11 @@ module Drar
         tracking_entries
       ]
 
+      # The related report fields shown in text, in reading order.
+      RELATED_REPORT_TEXT_FIELDS = %w[
+        code ttn quantity_sent quality ttn_status shipping_method created_at
+      ]
+
       # The print spec detail fields shown under each spec, in reading order.
       PRINT_SPEC_DETAIL_FIELDS = %w[
         print_weight supports color filament_type_ids nozzle_diameters
@@ -397,6 +402,7 @@ module Drar
       def curate_fulfillment_reports(reports : Array(JSON::Any), request : JSON::Any? = nil) : Array(JSON::Any)
         reports.compact_map do |report|
           next unless report.as_h?
+          next unless report_has_useful_field?(report)
 
           ordered = curate_report_object(report, request) || next
           fields = ordered.as_h
@@ -407,19 +413,19 @@ module Drar
         end
       end
 
-      # Writes the `fulfillment_reports` section with shipping and tracking
-      # details, omitted when there are no reports.
+      # Writes the `fulfillment_reports` section with the report fields not
+      # already covered by the fulfillment request, request and product
+      # sections, omitted when there are no reports.
       def print_fulfillment_reports(output : IO, reports : JSON::Any?, color : Bool) : Nil
         entries = reports.try(&.as_a?)
         return unless entries
 
         formatter = TextFormatter.new
-        filtered = entries.select do |entry|
-          !entry.as_h?.nil? && !SectionedView.lines(entry, 2, "fulfillment_reports", formatter, color).empty?
-        end
-        return if filtered.empty?
+        blocks = entries.compact_map { |entry| related_report_lines(entry, formatter, color) }
+        return if blocks.empty?
 
-        SectionedView.section output, "fulfillment_reports", JSON::Any.new(filtered), 0, formatter, color
+        output.puts heading("fulfillment_reports", color)
+        blocks.each { |block| block.each { |line| output.puts line } }
       end
 
       # Writes the `fulfillment_reports` section for already resolved reports.
@@ -492,6 +498,48 @@ module Drar
         output.puts "## fulfillment_reports"
         output.puts
         formatter.list output, records
+      end
+
+      # Aligned `- key  value` lines of one related report, keeping `ttn` even
+      # when blank.
+      private def related_report_lines(
+        entry : JSON::Any,
+        formatter : TextFormatter,
+        color : Bool,
+      ) : Array(String)?
+        hash = entry.as_h?
+        return unless hash
+
+        values = {} of String => String?
+        RELATED_REPORT_TEXT_FIELDS.each do |name|
+          values[name] = report_value_text(name, hash[name]?)
+        end
+        return if values.values.all?(Nil)
+
+        width = RELATED_REPORT_TEXT_FIELDS.max_of(&.size)
+        lines = [] of String
+        values.each do |name, text|
+          next if text.nil? && name != "ttn"
+
+          prefix = lines.empty? ? "- " : "  "
+          key = color ? "#{TextFormatter::KEY}#{name}#{TextFormatter::RESET}" : name
+          value = text || ""
+          styled = color ? formatter.style_cell(name, value) : value
+          lines << "  #{prefix}#{formatter.ljust_visible(key, width)}  #{styled}"
+        end
+        lines
+      end
+
+      private def report_has_useful_field?(report : JSON::Any) : Bool
+        hash = report.as_h?
+        return false unless hash
+
+        useful_scalar = hash.any? do |_name, value|
+          next false if !value.as_h?.nil? || !value.as_a?.nil?
+
+          !Fields.scalar(value).to_s.empty?
+        end
+        useful_scalar || !tracking_entries_text(hash["tracking_entries"]?).nil?
       end
 
       private def report_table_columns(entries : Array(Hash(String, JSON::Any))) : Array(String)

@@ -397,7 +397,7 @@ filename/url and nested `print_details`) and `progress` (printed, reserved and
 shipped) sections, plus a `quality_check` notice when `quality_check_passed`
 is false (with its `comment` line when a comment is present) and a
 `fulfillment_reports` section when the payload includes
-shipping reports and tracking entries. The `curator` section only shows fields
+shipping reports. The `curator` section only shows fields
 the API returns to the current token and is omitted when the request has no
 usable curator data. JSON and markdown keep the structured fields, including
 `stl_files` when print specs carry STL files. When the request detail has no
@@ -424,11 +424,13 @@ record (`get`, `create`, `update`, `cancel`, `archive`, `unarchive`) includes
 these sections.
 Related reports come from the payload's `fulfillment_reports`, or are fetched
 from `/api/fulfillment_reports?fulfillment_request_id=<id>` when the field is
-left out; an embedded empty or null list is authoritative. Related reports keep
-their useful scalar fields and tracking entries, dropping nested request and
-product payloads. Text prints each report as a nested block with its tracking
-entries, markdown adds a `fulfillment_reports` report table after the detail
-table, and JSON keeps the reports array; no related reports omits the section.
+left out; an embedded empty or null list is authoritative. Text prints each
+report with only `code`, `ttn` (shown even when blank), `quantity_sent`,
+`quality`, `ttn_status`, `shipping_method` and `created_at`, omitting
+duplicated fields and tracking entries. Markdown adds a
+`fulfillment_reports` report table after the detail table, and
+JSON keeps the curated reports array with their scalar fields and tracking
+entries; no related reports omits the section.
 `fulfillment-requests create` takes an existing request with `--request-id=ID`
 and a `--reserved=N` from 1 to 100000, plus an optional `--printer=ID|NAME`. It refuses missing or invalid values before the API call; an
 unknown request is an API error. It needs the `manage:requests` scope; a `404`

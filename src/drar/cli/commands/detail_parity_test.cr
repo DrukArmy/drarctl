@@ -437,17 +437,29 @@ class CLICommandsDetailParityTest < Minitest::Test
       assert_equal 0, code
       assert_empty error
       body = section_lines(output, "fulfillment_reports").not_nil!
-      entry = body.find(&.starts_with?("  - ")).not_nil!
-      assert_match(/\A  - id\s+20\z/, entry)
-      assert body.any?(&.matches?(/\A    request\s+1\z/)), body.join("\n")
-      assert body.any?(&.matches?(/\A    product\s+Tourniquet\z/)), body.join("\n")
-      assert body.any? { |line| line.matches?(/\A    variant\s+MEGA \(Тип: Стандарт\)\z/) }, body.join("\n")
-      assert body.any? { |line| line.matches?(/\A    options\s+Тип: Стандарт\z/) }, body.join("\n")
+      assert_equal [
+        "  - code             DA261223150735449",
+        "    ttn              20450000000000",
+        "    quantity_sent    2",
+        "    shipping_method  np",
+        "    created_at       2026-11-30T12:00:00Z",
+      ], body
       output.each_line do |line|
         refute_includes line, "{\""
         refute_includes line, "\"id\":"
         refute_includes line, "name_uk"
       end
+
+      code, colored, error = run_cli(["fulfillment-requests", "get", "10", "--color"], api_env(server))
+      assert_equal 0, code
+      assert_empty error
+      assert_includes colored, "\e[1mfulfillment_reports\e[0m\n"
+      assert_includes colored, "  - \e[1;34mcode\e[0m             DA261223150735449"
+      assert_includes colored, "    \e[1;34mttn\e[0m              \e[1;36m20450000000000\e[0m"
+      assert_includes colored, "    \e[1;34mquantity_sent\e[0m    2"
+      assert_includes colored, "    \e[1;34mshipping_method\e[0m  np"
+      assert_includes colored, "    \e[1;34mcreated_at\e[0m       \e[2m2026-11-30T12:00:00Z\e[0m"
+      assert_equal output, colored.gsub(/\e\[[0-9;]*m/, "")
     end
   end
 
