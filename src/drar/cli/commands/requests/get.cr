@@ -21,10 +21,7 @@ module Drar
 
         text_output = options.formatter.is_a?(TextFormatter)
 
-        product_name = Fields.node(data, "product").try { |product| Fields.product_name(product) }
-        record["product"] = product_name if product_name
         record.delete("product_variant")
-
         record.delete("highlighted")
         record.delete("request_key")
         record.delete("plastic_return")
@@ -34,9 +31,6 @@ module Drar
 
         CuratorContacts.add_fallback_fields(record, data)
         RequestDetails.add_instruction_fields(record, data)
-
-        prepare_product_variant(record, data)
-        add_product_options(record, RequestDetails.variant_options(data)) unless text_output
 
         print_spec_entries = resolve_print_specs(record, data, text_output, api_spec_entries)
 
@@ -49,10 +43,6 @@ module Drar
         record.delete("address")
         record.delete("print_details") if text_output
         if text_output
-          record.delete("product")
-          record.delete("variant")
-          record.delete("product_variant")
-          record.delete("pressman_images")
           record.delete("plastic_return")
           record.delete("printed")
           record.delete("reserved")
@@ -61,11 +51,14 @@ module Drar
           CuratorContacts.drop_fields(record, data)
         end
 
-        options.formatter.single output, record unless text_output
+        details = Record.new
+        RequestDetails.add_detail_fields(details, data, include_images: true)
+        insert_product_details(record, data, details)
+
+        options.formatter.single output, record
 
         if text_output
           color = options.formatter.as(TextFormatter).color?(output)
-          print_record_with_product_section(output, options.formatter, record, data, product_name, color)
           print_text_sections(output, data, print_spec_entries, location, country, print_details, color)
           print_progress_section(output, data, color)
           RequestDetails.print_quality_check(output, data, nil, color)
@@ -74,40 +67,39 @@ module Drar
         EXIT_SUCCESS
       end
 
-      private def print_record_with_product_section(output : IO, formatter : Formatter, record : Record, data : JSON::Any, product_name : String?, color : Bool) : Nil
-        unless priority_index = record.keys.index("priority")
-          formatter.single output, record
-          RequestDetails.print_product_section(output, data, color)
-          return
+      # Inserts the shared product lines after `priority`, when present, or at
+      # the original `product` position, in one aligned flat record.
+      # Drops raw nested product payloads so a record never carries raw JSON.
+      private def drop_nested_product_fields(record : Record, data : JSON::Any) : Nil
+        %w[product variant options pressman_images].each do |key|
+          raw = data.as_h?.try { |hash| hash[key]? }
+          record.delete(key) if raw && (raw.as_h? || raw.as_a?)
         end
+      end
 
-        before = Record.new
-        descriptions = Record.new
-        after = Record.new
-        always_available : Tuple(String, Field)? = nil
+      private def insert_product_details(record : Record, data : JSON::Any, details : Record) : Nil
+        drop_nested_product_fields(record, data)
+        return if details.empty?
 
-        record.each_with_index do |(key, value), index|
-          if index <= priority_index
-            before[key] = value
-          elsif key.starts_with?("description_")
-            descriptions[key] = value
-          elsif key == "always_available"
-            always_available = {key, value}
-          else
-            after[key] = value
+        keys = data.as_h?.try(&.keys) || [] of String
+        anchor = keys.index("priority") || keys.index("product")
+        detail_keys = details.keys
+
+        ordered = Record.new
+        inserted = false
+        record.each do |name, value|
+          next if detail_keys.includes?(name)
+
+          index = keys.index(name)
+          if !inserted && anchor && index && index > anchor
+            details.each { |key, detail| ordered[key] = detail }
+            inserted = true
           end
+          ordered[name] = value
         end
-
-        formatter.single output, before
-        RequestDetails.print_product_section(output, data, color)
-
-        tail = Record.new
-        descriptions.each { |key, value| tail[key] = value }
-        if always = always_available
-          tail[always[0]] = always[1]
-        end
-        after.each { |key, value| tail[key] = value }
-        formatter.single output, tail
+        details.each { |key, detail| ordered[key] = detail } unless inserted
+        record.clear
+        ordered.each { |name, value| record[name] = value }
       end
 
       private def print_progress_section(output : IO, data : JSON::Any, color : Bool) : Nil
@@ -176,35 +168,6 @@ module Drar
         page.records
       rescue Drar::Error
         [] of JSON::Any
-      end
-
-      private def prepare_product_variant(record : Record, data : JSON::Any) : Nil
-        variant = Fields.node(data, "product_variant")
-        if variant && (display = Fields.variant(variant))
-          record["variant"] = display
-        else
-          record.delete("variant")
-        end
-      end
-
-      private def add_product_options(record : Record, options : String?) : Nil
-        record.delete("options")
-        return unless options
-
-        variant_key = record.has_key?("variant") ? "variant" : "product"
-        ordered = Record.new
-        inserted = false
-        record.each do |key, value|
-          ordered[key] = value
-          next if inserted
-          next unless key == variant_key
-
-          ordered["options"] = options
-          inserted = true
-        end
-        ordered["options"] = options unless inserted
-        record.clear
-        ordered.each { |key, value| record[key] = value }
       end
 
       private def print_section(output : IO, title : String, value : JSON::Any, color : Bool) : Nil

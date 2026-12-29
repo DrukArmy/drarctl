@@ -19,9 +19,7 @@ module Drar
         record = build_record(data, request)
 
         if formatter.is_a?(TextFormatter)
-          text_record = record.dup
-          %w[request product variant options].each { |key| text_record.delete(key) }
-          TextView.new(formatter, output).print(text_record, RequestDetails.curate_report_data(data, request), request)
+          TextView.new(formatter, output).print(record, RequestDetails.curate_report_data(data, request))
         else
           formatter.single output, record
         end
@@ -75,15 +73,14 @@ module Drar
         ordered
       end
 
-      # The text view: the scalar fields as an aligned table, then curated
-      # sections for the fulfillment request, shared request/product details,
-      # and any remaining nested objects or arrays.
+      # The text view: the scalar fields as an aligned table, then a curated
+      # `fulfillment_request` section and any remaining nested objects or arrays.
       private class TextView
         def initialize(@formatter : TextFormatter, @output : IO)
           @color = @formatter.color?(@output)
         end
 
-        def print(record : Record, data : JSON::Any, request : JSON::Any?) : Nil
+        def print(record : Record, data : JSON::Any) : Nil
           scalars = Record.new
           fulfillment_request : JSON::Any? = nil
           sections = [] of Tuple(String, JSON::Any)
@@ -106,7 +103,6 @@ module Drar
           if value = fulfillment_request
             SectionedView.section @output, "fulfillment_request", value, 0, @formatter, @color
           end
-          RequestDetails.print_request_details @output, request, @color
           sections.each do |name, nested_value|
             SectionedView.section @output, name, nested_value, 0, @formatter, @color
           end

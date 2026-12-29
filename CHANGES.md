@@ -175,11 +175,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- `requests get`, `fulfillment-requests` and `fulfillment-reports` share one
-  `request`/`product` section shape for related request, product and variant
-  details, including nested fulfillment-request and fulfillment-report sections;
-  missing related details are resolved once per run and raw nested JSON is not
-  printed.
+- `requests get`, `fulfillment-requests` and `fulfillment-reports` share flat
+  `request`, `product`, `variant` and `options` lines, also curated in nested
+  fulfillment-request and fulfillment-report sections; missing related details
+  are resolved once per run and raw nested JSON is not printed.
 - Breaking: `fulfillment-requests` and `fulfillment-reports` rename
   `attach-image` to `upload` and `remove-image` to `remove`. The arguments,
   `--file` flag, output and behavior are unchanged, and there is no alias for

@@ -36,17 +36,13 @@ module Drar
         json = Fields.unwrap(json)
         request = request || Fields.node(json, "request")
         record = Record{
-          "id"      => Fields.value(json, "id"),
-          "state"   => Fields.value(json, "state"),
-          "request" => RequestDetails.request_id(json, request),
-          "product" => product_name(request),
+          "id"    => Fields.value(json, "id"),
+          "state" => Fields.value(json, "state"),
         }
-        if variant_value = variant(request)
-          record["variant"] = variant_value
+        if id = RequestDetails.request_id(json, request)
+          record["request"] = id
         end
-        if options_text = RequestDetails.variant_options(request)
-          record["options"] = options_text
-        end
+        RequestDetails.add_detail_fields(record, request)
         record["reserved"] = Fields.value(json, "reserved")
         record["printed"] = Fields.value(json, "printed")
         record["shipped"] = Fields.value(json, "shipped")
@@ -83,13 +79,11 @@ module Drar
         if formatter.is_a?(TextFormatter)
           CuratorContacts.drop_fields(curated, request)
           RequestDetails.drop_fields(curated)
-          %w[request product variant options].each { |key| curated.delete(key) }
           if state = RequestDetails.quality_check_state(RequestDetails.quality_check_value(data, request))
             curated["quality_check"] = state
           end
           formatter.single output, curated
           color = formatter.as(TextFormatter).color?(output)
-          RequestDetails.print_request_details(output, request, color)
           RequestDetails.print_description(output, request, color)
           RequestDetails.print_instructions(output, request, color)
           RequestDetails.print_print_specs(output, print_specs, color)
@@ -223,20 +217,6 @@ module Drar
         when Array(String) then !field.empty?
         else                    false
         end
-      end
-
-      private def product_name(request : JSON::Any?) : String?
-        product = request.try { |item| Fields.node(item, "product") }
-        return unless product
-
-        Fields.product_name(product)
-      end
-
-      private def variant(request : JSON::Any?) : String?
-        product_variant = request.try { |item| Fields.node(item, "product_variant") }
-        return unless product_variant
-
-        Fields.variant(product_variant)
       end
     end
   end

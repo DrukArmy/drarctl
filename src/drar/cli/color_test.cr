@@ -462,7 +462,10 @@ class CLIColorTest < Minitest::Test
       assert_includes output, "#{KEY}id#{RESET}          #{ACCENT}1#{RESET}"
       assert_includes output, "#{KEY}created_at#{RESET}  #{TIME}2026-11-30T10:00:00Z#{RESET}"
       assert_includes output, "#{KEY}type#{RESET}        print\n"
-      assert_includes output, "#{BOLD}product#{RESET}\n"
+      assert_includes output, "#{KEY}product#{RESET}     #{ACCENT}Tourniquet#{RESET}\n"
+      assert_includes output, "#{KEY}variant#{RESET}     MEGA (Тип: Стандарт)\n"
+      assert_includes output, "#{KEY}options#{RESET}     Тип: Стандарт\n"
+      refute_includes output, "#{BOLD}product#{RESET}\n"
       assert_includes output, "#{BOLD}print_specs#{RESET}\n"
       assert_includes output, "  - #{KEY}name#{RESET}: Tourniquet\n"
       assert_includes output, "  - #{KEY}name#{RESET}: Patch\n"
@@ -477,7 +480,8 @@ class CLIColorTest < Minitest::Test
 
       assert_equal 0, code
       assert_empty error
-      assert_includes output, "#{BOLD}product#{RESET}\n"
+      assert_includes output, "#{KEY}product#{RESET}     #{ACCENT}Tourniquet#{RESET}\n"
+      refute_includes output, "#{BOLD}product#{RESET}\n"
       assert_includes output, "#{BOLD}print_details#{RESET}\n"
       assert_includes output, "  #{KEY}supports#{RESET}#{" " * (33 - "supports".size + 2)}#{BOOL}false#{RESET}"
       assert_includes output, "#{BOOL}false#{RESET}, #{BOOL}true#{RESET}"

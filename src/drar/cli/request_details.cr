@@ -125,32 +125,9 @@ module Drar
           Fields.value(data, "request", "id")
       end
 
-      # The shared `request` and `product` sections of one related request.
-      def print_request_details(output : IO, request : JSON::Any?, color : Bool, indent : Int32 = 0) : Nil
-        print_request_section(output, request, color, indent)
-        print_product_section(output, request, color, indent)
-      end
-
-      # The `request` section: the related request's identifier.
-      def print_request_section(output : IO, request : JSON::Any?, color : Bool, indent : Int32 = 0) : Nil
-        id = request.try { |item| Fields.text_field(item, "id") }
-        return unless id
-
-        output.puts "#{" " * indent}#{heading("request", color)}"
-        print_entries output, [{"id", id}], color, indent + 2
-      end
-
-      # The `product` section: product name, variant and options in shared order.
-      def print_product_section(output : IO, request : JSON::Any?, color : Bool, indent : Int32 = 0) : Nil
-        entries = product_entries(request)
-        return if entries.empty?
-
-        output.puts "#{" " * indent}#{heading("product", color)}"
-        print_entries output, entries, color, indent + 2
-      end
-
-      # Ordered `name`/`variant`/`options` entries of a request's product.
-      def product_entries(request : JSON::Any?) : Array(Tuple(String, String))
+      # Ordered `name`/`variant`/`options` (and optional `pressman_images`)
+      # entries of a request's product.
+      def product_entries(request : JSON::Any?, include_images : Bool = false) : Array(Tuple(String, String))
         entries = [] of Tuple(String, String)
         return entries unless request
 
@@ -163,30 +140,21 @@ module Drar
         if options = variant_options(request)
           entries << {"options", options}
         end
-        if images = Fields.node(request, "pressman_images")
-          add_pressman_images(entries, images)
+        if include_images
+          if images = Fields.node(request, "pressman_images")
+            add_pressman_images(entries, images)
+          end
         end
         entries
       end
 
-      # Adds the shared `product`, `variant` and `options` labels to *record*.
-      def add_detail_fields(record : Record, request : JSON::Any?) : Nil
-        product_entries(request).each do |name, value|
+      # Adds the shared `product`, `variant`, `options` and optional
+      # `pressman_images` labels to *record*.
+      def add_detail_fields(record : Record, request : JSON::Any?, include_images : Bool = false) : Nil
+        product_entries(request, include_images).each do |name, value|
           label = name == "name" ? "product" : name
-          next if label == "pressman_images"
           record[label] = value
         end
-      end
-
-      # Curates a nested `request` object for text sections and JSON/markdown.
-      def curate_request_object(value : JSON::Any?, request : JSON::Any?) : JSON::Any?
-        return unless value
-
-        ordered = {} of String => JSON::Any
-        add_curate_id(ordered, value)
-        add_curate_detail_fields(ordered, request)
-        add_curate_scalar_fields(ordered, value)
-        ordered.empty? ? nil : JSON::Any.new(ordered)
       end
 
       # Curates a nested `fulfillment_request` object for text sections and
@@ -227,22 +195,17 @@ module Drar
         ordered.empty? ? nil : JSON::Any.new(ordered)
       end
 
-      # Replaces the raw `request`/`fulfillment_request`/`request_product`
-      # payloads of a fulfillment report with curated objects so text sections
-      # show the same request/product/variant details as the main views.
+      # Curates the nested `fulfillment_request` payload of a fulfillment report
+      # and drops raw request/product payloads already shown as flat lines.
       def curate_report_data(data : JSON::Any, request : JSON::Any?) : JSON::Any
         fields = {} of String => JSON::Any
         data.as_h?.try &.each do |name, value|
           case name
-          when "request"
-            if curated = curate_request_object(value, request)
-              fields[name] = curated
-            end
           when "fulfillment_request"
             if curated = curate_fulfillment_request_object(value, request, stringify_complex: false)
               fields[name] = curated
             end
-          when "request_product", "product_variant", "product", "variant", "options"
+          when "request", "request_product", "product_variant", "product", "variant", "options"
             next
           else
             fields[name] = value
@@ -643,28 +606,12 @@ module Drar
         product(request)
       end
 
-      # Aligned `key  value` lines under a section heading, styled like the
-      # flat record tables; nil and blank values are left out.
-      private def print_entries(
-        output : IO,
-        entries : Array(Tuple(String, String)),
-        color : Bool,
-        indent : Int32,
-      ) : Nil
-        formatter = TextFormatter.new
-        width = entries.max_of(&.[0].size)
-        entries.each do |name, value|
-          styled_key = color ? "#{TextFormatter::KEY}#{name}#{TextFormatter::RESET}" : name
-          styled_value = color ? formatter.style_cell(name, value) : value
-          output.puts "#{" " * indent}#{formatter.ljust_visible(styled_key, width)}  #{styled_value}"
-        end
-      end
-
       private def add_pressman_images(entries : Array(Tuple(String, String)), images : JSON::Any?) : Nil
-        return unless images
+        array = images.try(&.as_a?)
+        return if array.nil? || array.empty?
 
-        filenames = images.as_a?.try { |array| array.compact_map { |entry| entry.as_h?.try(&.["filename"]?.try(&.as_s?)) } } || [] of String
-        value = filenames.empty? ? "#{images.as_a?.try(&.size) || 0} images" : filenames.join(", ")
+        filenames = array.compact_map { |entry| entry.as_h?.try(&.["filename"]?.try(&.as_s?)) }
+        value = filenames.empty? ? "#{array.size} images" : filenames.join(", ")
         entries << {"pressman_images", value}
       end
 

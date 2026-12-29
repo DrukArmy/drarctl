@@ -123,8 +123,19 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_includes output, "#{KEY}code#{RESET}             DA261223150735449"
       assert_includes output, "#{KEY}ttn#{RESET}              #{ACCENT}20450000000000#{RESET}"
       assert_includes output, "#{DIM}2026-11-30T12:00:00Z#{RESET}"
-      assert_includes output, "#{BOLD}request#{RESET}"
-      assert_includes output, "  #{KEY}id#{RESET}  #{ACCENT}1#{RESET}"
+      assert_includes output, "#{KEY}request#{RESET}          #{ACCENT}1#{RESET}"
+      assert_includes output, "#{KEY}product#{RESET}          #{ACCENT}Tourniquet#{RESET}"
+      assert_includes output, "#{KEY}variant#{RESET}          MEGA (Тип: Стандарт)"
+      assert_includes output, "#{KEY}options#{RESET}          Тип: Стандарт"
+      assert_includes output, "#{BOLD}fulfillment_request#{RESET}"
+      assert_includes output, "  #{KEY}id#{RESET}          #{ACCENT}10#{RESET}"
+      assert_includes output, "  #{KEY}created_at#{RESET}  #{DIM}2026-11-30T10:00:00Z#{RESET}"
+      assert_includes output, "  #{KEY}request#{RESET}     #{ACCENT}1#{RESET}"
+      assert_includes output, "  #{KEY}product#{RESET}     #{ACCENT}Tourniquet#{RESET}"
+      assert_includes output, "  #{KEY}variant#{RESET}     MEGA (Тип: Стандарт)"
+      assert_includes output, "  #{KEY}options#{RESET}     Тип: Стандарт"
+      refute_includes output, "#{BOLD}request#{RESET}"
+      refute_includes output, "#{BOLD}product#{RESET}"
       refute_includes output, "#{ACCENT}np#{RESET}"
       refute_includes output, %({"id":1})
     end
@@ -140,9 +151,13 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_equal 0, code
       assert_empty error
       refute_includes output, "\e["
-      assert_includes output, "request\n  id  1\n"
+      assert_includes output, "request          1\n"
+      assert_includes output, "product          Tourniquet\n"
+      assert_includes output, "variant          MEGA (Тип: Стандарт)\n"
+      assert_includes output, "options          Тип: Стандарт\n"
       assert_includes output, "code             DA261223150735449"
       assert_includes output, "ttn              20450000000000"
+      assert_includes output, "fulfillment_request\n  id          10\n"
       refute_includes output, %({"id":1})
     end
   end
@@ -315,6 +330,10 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       scalars = <<-TEXT
         id               20
         code             DA261223150735449
+        request          1
+        product          Tourniquet
+        variant          MEGA (Тип: Стандарт)
+        options          Тип: Стандарт
         quantity_sent    2
         ttn              20450000000000
         shipping_method  np
@@ -332,12 +351,8 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
         "  variant     MEGA (Тип: Стандарт)",
         "  options     Тип: Стандарт",
       ], section(output, "fulfillment_request")
-      assert_equal ["  id  1"], section(output, "request")
-      assert_equal [
-        "  name     Tourniquet",
-        "  variant  MEGA (Тип: Стандарт)",
-        "  options  Тип: Стандарт",
-      ], section(output, "product")
+      refute output.lines.any? { |line| line.rstrip == "request" }
+      refute output.lines.any? { |line| line.rstrip == "product" }
       refute_includes output, %({"id":1})
       refute_includes output, %({"id":10})
       assert_equal ["GET /api/fulfillment_reports/20", "GET /api/requests/1"],
@@ -549,7 +564,7 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_equal 0, code
       assert_empty error
 
-      titles = %w[fulfillment_request request product images tracking_entries tags mixed]
+      titles = %w[fulfillment_request images tracking_entries tags mixed]
       titles.each do |title|
         assert_includes output.lines, title, "missing section #{title}:\n#{output}"
       end
@@ -557,12 +572,16 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_equal title_indexes.sort, title_indexes, "sections should keep curated order:\n#{output}"
       refute output.lines.any? { |line| line.rstrip == "request_product" }
       refute output.lines.any? { |line| line.rstrip == "product_variant" }
-      assert_equal ["  id  1"], section(output, "request")
+      refute output.lines.any? { |line| line.rstrip == "request" }
+      refute output.lines.any? { |line| line.rstrip == "product" }
       assert_equal [
-        "  name     Tourniquet",
-        "  variant  MEGA (Тип: Стандарт)",
-        "  options  Тип: Стандарт",
-      ], section(output, "product")
+        "id                           22",
+        "request                      1",
+        "product                      Tourniquet",
+        "variant                      MEGA (Тип: Стандарт)",
+        "options                      Тип: Стандарт",
+        "quantity_sent                3",
+      ], output.lines.first(6)
       refute_includes output, "PRD-7"
       assert_equal 1, server.calls.count { |call| call.method == "GET" && call.path == "/api/requests/1" }
 
@@ -757,12 +776,17 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
 
       assert_equal 0, code
       assert_empty error
-      assert_equal ["  id  1"], section(output, "request")
       assert_equal [
-        "  name     Tourniquet",
-        "  variant  MEGA (Тип: Стандарт)",
-        "  options  Тип: Стандарт",
-      ], section(output, "product")
+        "id             24",
+        "request        1",
+        "product        Tourniquet",
+        "variant        MEGA (Тип: Стандарт)",
+        "options        Тип: Стандарт",
+        "quantity_sent  2",
+        "created_at     2026-11-30T12:00:00Z",
+      ], output.lines.first(7)
+      refute output.lines.any? { |line| line.rstrip == "request" }
+      refute output.lines.any? { |line| line.rstrip == "product" }
       refute_includes output, "PRD-7"
       refute_includes output, "STALE"
       refute server.calls.any? { |call| call.path == "/api/requests/1" }
@@ -1125,12 +1149,16 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
         "  variant     MEGA (Тип: Стандарт)",
         "  options     Тип: Стандарт",
       ], section(output, "fulfillment_request")
-      assert_equal ["  id  1"], section(output, "request")
-      assert_equal [
-        "  name     Tourniquet",
-        "  variant  MEGA (Тип: Стандарт)",
-        "  options  Тип: Стандарт",
-      ], section(output, "product")
+      assert_equal "1", flat_field(output, "request")
+      assert_equal "Tourniquet", flat_field(output, "product")
+      assert_equal "MEGA (Тип: Стандарт)", flat_field(output, "variant")
+      assert_equal "Тип: Стандарт", flat_field(output, "options")
+      detail_keys = output.lines.take_while { |line| line != "fulfillment_request" }
+        .map(&.split(/\s+/, 2).first)
+      assert_equal %w[request product variant options],
+        detail_keys.select { |key| %w[request product variant options].includes?(key) }
+      refute output.lines.any? { |line| line.rstrip == "request" }
+      refute output.lines.any? { |line| line.rstrip == "product" }
       refute output.lines.any? { |line| line.rstrip == "request_product" }
       refute output.lines.any? { |line| line.rstrip == "product_variant" }
       refute_includes output, "name_uk"
@@ -1713,12 +1741,16 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_equal "np", flat_field(output, "shipping_method")
       assert_equal "Looks good", flat_field(output, "fulfillment_request_comment")
       assert_equal "2026-11-30T12:00:00Z", flat_field(output, "created_at")
-      assert_equal ["  id  1"], section(output, "request")
-      assert_equal [
-        "  name     Tourniquet",
-        "  variant  MEGA (Тип: Стандарт)",
-        "  options  Тип: Стандарт",
-      ], section(output, "product")
+      assert_equal "1", flat_field(output, "request")
+      assert_equal "Tourniquet", flat_field(output, "product")
+      assert_equal "MEGA (Тип: Стандарт)", flat_field(output, "variant")
+      assert_equal "Тип: Стандарт", flat_field(output, "options")
+      detail_keys = output.lines.take_while { |line| line != "fulfillment_request" }
+        .map(&.split(/\s+/, 2).first)
+      assert_equal %w[request product variant options],
+        detail_keys.select { |key| %w[request product variant options].includes?(key) }
+      refute output.lines.any? { |line| line.rstrip == "request" }
+      refute output.lines.any? { |line| line.rstrip == "product" }
 
       refute output.lines.any?(&.starts_with?("request  {"))
       refute_includes output, %({"id":1})

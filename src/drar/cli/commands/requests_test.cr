@@ -865,11 +865,10 @@ class CLICommandsRequestsTest < Minitest::Test
         type        print
         state       confirmed
         quantity    10
+        product     Tourniquet
+        variant     MEGA (Тип: Стандарт)
+        options     Тип: Стандарт
         created_at  2026-11-30T10:00:00Z
-        product
-          name     Tourniquet
-          variant  MEGA (Тип: Стандарт)
-          options  Тип: Стандарт
         print_specs
           - name: Tourniquet
             quantity: 4
@@ -897,9 +896,8 @@ class CLICommandsRequestsTest < Minitest::Test
         type        print
         state       confirmed
         quantity    1
+        product     Tourniquet
         created_at  2026-11-30T10:00:00Z
-        product
-          name  Tourniquet
         location
           locality  місто Харків
           region    Харківська область
@@ -948,9 +946,10 @@ class CLICommandsRequestsTest < Minitest::Test
       assert_equal ["id", "type", "state", "priority"], keys[0...product_index.not_nil!]
       description_index = keys.index("description")
       assert description_index
-      assert_equal ["always_available", "quantity", "minimal_fulfillment_quantity", "deadline_date", "created_at"], keys[(product_index.not_nil! + 1)...description_index.not_nil!]
+      assert_equal ["quantity", "minimal_fulfillment_quantity", "always_available", "deadline_date", "created_at"], keys[(product_index.not_nil! + 1)...description_index.not_nil!]
       assert_equal ["description"], keys[description_index.not_nil!..]
-      assert_includes output, "product\n  name  Tourniquet\n"
+      assert_includes output, "product                       Tourniquet\n"
+      refute output.lines.any? { |line| line.rstrip == "product" }
       assert_equal ["  Опис"], section(output, "description")
       refute_includes output, "Description"
       refute_includes output, "description_uk"
@@ -1345,12 +1344,15 @@ class CLICommandsRequestsTest < Minitest::Test
 
       assert_equal 0, code
       assert_empty error
-      indexes = ["product", "curator", "location", "print_details", "print_specs", "progress"].map do |title|
+      indexes = ["curator", "location", "print_details", "print_specs", "progress"].map do |title|
         index = output.index("\n#{title}\n")
         assert index, "missing #{title} section in:\n#{output}"
         index.not_nil!
       end
       assert_equal indexes.sort, indexes
+      product_index = output.index("\nproduct     Tourniquet\n")
+      refute_nil product_index
+      assert product_index.not_nil! < indexes.first
     end
   end
 
@@ -1712,12 +1714,16 @@ class CLICommandsRequestsTest < Minitest::Test
 
       assert_equal 0, code
       assert_empty error
-      indexes = ["product", "curator", "location", "print_details", "print_specs", "progress"].map do |title|
+      indexes = ["curator", "location", "print_details", "print_specs", "progress"].map do |title|
         index = output.index("\n#{title}\n")
         assert index, "missing #{title} section in:\n#{output}"
         index.not_nil!
       end
       assert_equal indexes.sort, indexes
+      assert_includes output, "product     Patch\n"
+      product_index = output.index("\nproduct")
+      refute_nil product_index
+      assert product_index.not_nil! < indexes.first
 
       body = section(output, "curator")
       refute_nil body
@@ -2088,10 +2094,10 @@ class CLICommandsRequestsTest < Minitest::Test
       assert_equal 0, code
       assert_empty error
       assert_equal [
-        "  name     Заготовка",
-        "  variant  MEGA (Детонатор: КД-8С)",
-        "  options  Детонатор: КД-8С",
-      ], section(output, "product")
+        "product  Заготовка",
+        "variant  MEGA (Детонатор: КД-8С)",
+        "options  Детонатор: КД-8С",
+      ], output.lines[2, 3]
       refute_includes output, "product_variant"
     end
   end
@@ -2178,13 +2184,19 @@ class CLICommandsRequestsTest < Minitest::Test
 
       assert_equal 0, code
       assert_empty error
-      titles = ["product", "description", "instructions", "curator", "location", "print_details", "print_specs", "progress", "quality_check"]
+      titles = ["description", "instructions", "curator", "location", "print_details", "print_specs", "progress", "quality_check"]
       indexes = titles.map do |title|
         index = output.index("\n#{title}\n")
         assert index, "missing #{title} section in:\n#{output}"
         index.not_nil!
       end
       assert_equal indexes.sort, indexes
+      assert_includes output, "product   Заготовка\n"
+      assert_includes output, "variant   MEGA (Детонатор: КД-8С)\n"
+      assert_includes output, "options   Детонатор: КД-8С\n"
+      product_index = output.index("\nproduct")
+      refute_nil product_index
+      assert product_index.not_nil! < indexes.first
       assert_equal ["  Опис"], section(output, "description")
       assert_equal ["  not passed"], section(output, "quality_check")
     end
@@ -2264,7 +2276,8 @@ class CLICommandsRequestsTest < Minitest::Test
 
       assert_equal 0, code
       assert_empty error
-      ["product", "print_specs", "progress"].each do |title|
+      assert_equal plain.lines.find(&.starts_with?("product  ")), curated.lines.find(&.starts_with?("product  "))
+      ["print_specs", "progress"].each do |title|
         refute_nil section(plain, title), "missing #{title} section in:\n#{plain}"
         assert_equal section(plain, title), section(curated, title), title
       end
