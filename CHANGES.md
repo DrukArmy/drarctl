@@ -50,6 +50,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fulfillment report and `remove <attachment-id>` deletes one (both scope
   `manage:requests`). Upload validates image type and size before the API call
   and prints the attachment.
+- `fulfillment-reports delete <id>` deletes a whole fulfillment report (scope
+  `manage:requests`), asking for confirmation unless `--yes` is passed and
+  printing its id. The API deletes only an unrated report that has not arrived
+  or been received; 404, 403 and 422 errors are explained. It is distinct from
+  `remove <attachment-id>`, which deletes only an uploaded report image.
 - `fulfillment-requests update <id>` edits reserved and printed quantities,
   archive state, print time, printer model, touch and quality check comment
   (scope `manage:requests`) and prints the updated curated record. It needs at

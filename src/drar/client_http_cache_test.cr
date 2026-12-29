@@ -446,6 +446,43 @@ class ClientHttpCacheTest < Minitest::Test
     end
   end
 
+  def test_deleting_a_fulfillment_report_invalidates_list_detail_and_request_detail_cache
+    Drar::Fake::Server.run do |server|
+      server.path_headers["/api/fulfillment_reports"] = cache_control("max-age=60")
+      server.path_headers["/api/fulfillment_reports/20"] = cache_control("max-age=60")
+      server.path_headers["/api/fulfillment_requests/10"] = cache_control("max-age=60")
+      api = client(server, cache)
+
+      first_list = api.fulfillment_reports
+      first_detail = api.fulfillment_report(20)
+      first_request = api.fulfillment_request(10)
+      assert_equal [20], first_list.records.map(&.["id"].as_i)
+      assert_equal 20, first_detail["id"].as_i
+      assert_equal 10, first_request["id"].as_i
+
+      # The cached entries are reused before the delete.
+      api.fulfillment_reports
+      api.fulfillment_report(20)
+      api.fulfillment_request(10)
+      assert_equal 1, calls(server, "/api/fulfillment_reports", method: "GET")
+      assert_equal 1, calls(server, "/api/fulfillment_reports/20", method: "GET")
+      assert_equal 1, calls(server, "/api/fulfillment_requests/10", method: "GET")
+
+      deleted = api.delete_fulfillment_report(20)
+
+      assert_equal true, deleted["success"].as_bool
+      after_list = api.fulfillment_reports
+      assert_empty after_list.records
+      error = assert_raises(Drar::ClientError) { api.fulfillment_report(20) }
+      assert_equal 404, error.response.try(&.status_code)
+      after_request = api.fulfillment_request(10)
+      assert_equal 10, after_request["id"].as_i
+      assert_equal 2, calls(server, "/api/fulfillment_reports", method: "GET")
+      assert_equal 2, calls(server, "/api/fulfillment_reports/20", method: "GET")
+      assert_equal 2, calls(server, "/api/fulfillment_requests/10", method: "GET")
+    end
+  end
+
   def test_a_mutation_keeps_an_unrelated_cached_entry
     Drar::Fake::Server.run do |server|
       server.path_headers[Drar::Client::REQUESTS_PATH] = cache_control("max-age=60")

@@ -264,6 +264,42 @@ class CLICompletionTest < Minitest::Test
     refute_includes help, "version"
   end
 
+  def test_completion_covers_fulfillment_reports_delete_with_its_id_and_yes_flag
+    ["zsh", "bash", "fish"].each do |shell|
+      output = completion(shell)
+      header_line = comment_header(output).lines.find do |line|
+        line.includes?("fulfillment-reports delete <id>")
+      end
+      refute_nil header_line, "#{shell} header should document fulfillment-reports delete <id>"
+      assert_includes header_line.not_nil!, "--yes", shell
+    end
+
+    zsh_body = executable_body(completion("zsh"))
+    delete_block = zsh_block(zsh_body, "'fulfillment-reports delete')")
+    refute_empty delete_block, "zsh should have a fulfillment-reports delete block"
+    assert_includes delete_block, "'1:id:'"
+    assert_includes delete_block, "--yes"
+
+    bash_body = executable_body(completion("bash"))
+    assert_includes bash_actions(bash_body, "fulfillment-reports").split, "delete"
+    bash_delete_line = bash_body.lines.find do |line|
+      line.includes?(%("fulfillment-reports delete"))
+    end
+    refute_nil bash_delete_line, "bash should have a fulfillment-reports delete case"
+    assert_includes bash_delete_line.not_nil!, "--yes"
+
+    fish_body = executable_body(completion("fish"))
+    fish_delete_action = fish_body.lines.find do |line|
+      line.includes?("__fish_seen_subcommand_from fulfillment-reports") && line.includes?("-a delete")
+    end
+    refute_nil fish_delete_action, "fish should complete the delete action under fulfillment-reports"
+    fish_delete_flag = fish_body.lines.find do |line|
+      line.includes?("__fish_seen_subcommand_from fulfillment-reports; and __fish_seen_subcommand_from delete") &&
+        line.includes?("-l yes")
+    end
+    refute_nil fish_delete_flag, "fish should complete --yes for fulfillment-reports delete"
+  end
+
   def test_completion_help_names_every_shell
     code, output, error = run_cli(["completion", "--help"], no_env)
 

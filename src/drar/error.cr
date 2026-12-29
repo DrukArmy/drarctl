@@ -13,12 +13,16 @@ module Drar
     # pairs in body order.
     getter field_errors : Array(Tuple(String, String))
 
+    # An optional hint the CLI appends after the error message or field errors.
+    getter hint : String?
+
     def initialize(
       message : String? = nil,
       cause : Exception? = nil,
       *,
       @response : HTTP::Client::Response? = nil,
       @field_errors : Array(Tuple(String, String)) = [] of Tuple(String, String),
+      @hint : String? = nil,
     )
       super(message, cause)
     end

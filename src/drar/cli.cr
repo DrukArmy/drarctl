@@ -173,11 +173,20 @@ module Drar
       verbose : Bool,
     ) : String
       fields = ex.field_errors
-      return "drarctl: #{ex.message}" if fields.empty?
+      if fields.empty?
+        lines = ["drarctl: #{ex.message}"]
+        if hint = ex.hint
+          lines << hint
+        end
+        return lines.join("\n")
+      end
 
       headline = action ? "#{action}: the server rejected these values" : "the server rejected these values"
       lines = ["drarctl: #{headline}"]
       fields.each { |field, message| lines << "* #{field_label(field, command, flags, verbose)}: #{message}" }
+      if hint = ex.hint
+        lines << hint
+      end
       lines.join("\n")
     end
 

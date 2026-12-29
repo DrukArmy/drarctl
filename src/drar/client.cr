@@ -873,6 +873,16 @@ module Drar
       update_fulfillment_report(id, hash)
     end
 
+    # `DELETE /api/fulfillment_reports/:id`: deletes one of the account's
+    # fulfillment reports. The API deletes only an unrated report that has not
+    # arrived or been received.
+    def delete_fulfillment_report(id : String | Int32) : JSON::Any
+      result = delete_record(FULFILLMENT_REPORTS_PATH, id)
+      invalidate_cache(FULFILLMENT_REPORTS_PATH)
+      invalidate_cache(FULFILLMENT_REQUESTS_PATH)
+      result
+    end
+
     # `GET /api/discussion_threads`: one page of threads for a discussable,
     # with `discussable_type`/`discussable_id` and any other filters.
     def discussion_threads(

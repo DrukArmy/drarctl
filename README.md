@@ -176,6 +176,7 @@ drarctl fulfillment-reports create --fulfillment-request-id=ID --quantity=N
     [--comment=TEXT]
 drarctl fulfillment-reports update <id> [--ttn=TEXT]
     [--shipping-method=METHOD] [--quantity=N] [--comment=TEXT]
+drarctl fulfillment-reports delete <id> [--yes]
 drarctl fulfillment-reports upload <id> --file=PATH
 drarctl fulfillment-reports remove <attachment-id>
 
@@ -509,6 +510,15 @@ the API call. It needs the `manage:requests` scope and prints the updated report
 returned by the API; a `404` explains the missing report or scope. The shipping
 method and TTN can also be added through the fulfillment report's tracking
 entries.
+`fulfillment-reports delete <id>` deletes one whole fulfillment report and
+prints its id. It asks for a `y`/`yes` confirmation on stdin unless `--yes` is
+passed, and needs the `manage:requests` scope. The API deletes only a report
+whose quality is `unknown` and whose tracking status is not `arrived` or
+`received`; a `422` explains that restriction. A `404` explains a missing
+report, another account's report or the missing scope, and a `403` explains a
+role that cannot delete reports. This is distinct from
+`fulfillment-reports remove <attachment-id>`, which deletes only one uploaded
+report image.
 `fulfillment-reports upload <id> --file=PATH` uploads one image as a
 multipart attachment and prints the created attachment record. Run it once per
 file. It accepts the API's image formats (PNG, GIF, HEIC, HEIF, JPG, TIFF, BMP,
@@ -524,8 +534,8 @@ options as their titles, never the nested notification JSON. They need the
 `notifications` scope, which `auth login --scope` can add when the OAuth client
 allows it.
 Apart from signing in and out, the fulfillment-request create, update, cancel,
-archive, unarchive and image mutations, the fulfillment-report create, update and image
-mutations, the printer mutations (`printers create`, `update` and `delete`), the
+archive, unarchive and image mutations, the fulfillment-report create, update,
+delete and image mutations, the printer mutations (`printers create`, `update` and `delete`), the
 discussion mutations, the notification `read` update, and the session file a
 refresh writes back, the tool only reads.
 
@@ -751,6 +761,10 @@ url              https://files.example.test/attachments/2/photo.jpg
 created_at       2026-12-23T11:27:34Z
 ...
 ```
+
+A report that has not been rated and has not arrived or been received can be
+deleted as a whole with `drarctl fulfillment-reports delete 21`; it prints
+`id  21`. Use `remove <attachment-id>` to delete only one uploaded image.
 
 `--shipping-method` takes `unknown`, `np`, `datn`, `personal`, `meest`,
 `ukrposhta`, `globalpost`, `dhl`, `dpd`, `fedex`, `ups` or `in_post`.

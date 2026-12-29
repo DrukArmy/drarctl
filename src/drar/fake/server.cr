@@ -346,6 +346,8 @@ module Drar
       private def delete_route(context : HTTP::Server::Context, path : String) : Nil
         if discussion_base(path)
           discussion_delete context, path
+        elsif fulfillment_report_delete_path?(path)
+          delete_fulfillment_report context, path
         elsif path.starts_with?("#{Client::ATTACHMENTS_PATH}/")
           delete_attachment context, path
         elsif path.starts_with?("#{Client::USER_PRINTERS_PATH}/")
@@ -1900,6 +1902,39 @@ module Drar
           "success" => false,
           "error"   => {"code" => "not_found", "message" => "Not Found"},
         }.to_json)
+      end
+
+      # Whether *path* is the one-segment fulfillment-report delete endpoint.
+      private def fulfillment_report_delete_path?(path : String) : Bool
+        prefix = "#{Client::FULFILLMENT_REPORTS_PATH}/"
+        return false unless path.starts_with?(prefix)
+
+        id = path.lchop(prefix)
+        !id.empty? && !id.includes?('/')
+      end
+
+      # `DELETE /api/fulfillment_reports/:id`: deletes one report the API allows
+      # to be removed.
+      private def delete_fulfillment_report(context : HTTP::Server::Context, path : String) : Nil
+        id = path.lchop("#{Client::FULFILLMENT_REPORTS_PATH}/").to_i64?
+        index = id ? fulfillment_report_records.index { |entry| entry["id"]?.try(&.as_i64?) == id } : nil
+        return error context, HTTP::Status::NOT_FOUND, "Not Found", code: "not_found" unless index
+
+        record = fulfillment_report_records[index]
+        if fulfillment_report_undeletable?(record)
+          errors = Hash(String, Array(Tuple(String, String))).new
+          add_field_error(errors, "base", "record_not_destroyable", "This record cannot be deleted.")
+          return invalid(context, errors)
+        end
+
+        fulfillment_report_records.delete_at(index)
+        context.response.print({"success" => true}.to_json)
+      end
+
+      private def fulfillment_report_undeletable?(record : JSON::Any) : Bool
+        quality = record["quality"]?.try(&.as_s?) || "unknown"
+        status = record["ttn_status"]?.try(&.as_s?)
+        quality != "unknown" || status == "arrived" || status == "received"
       end
 
       # `DELETE /api/attachments/:id`: removes one attachment.

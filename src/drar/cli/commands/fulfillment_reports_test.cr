@@ -2556,4 +2556,379 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_includes error, server.api_url
     end
   end
+
+  def test_delete_is_registered_apart_from_remove_with_its_summary_arguments_and_examples
+    commands = Drar::CLI::COMMANDS.select { |command| command.resource == "fulfillment-reports" }
+    delete = commands.find { |command| command.action == "delete" }
+    remove = commands.find { |command| command.action == "remove" }
+
+    refute_nil delete
+    refute_nil remove
+    assert_equal "delete", delete.not_nil!.action
+    assert_equal "Delete a fulfillment report", delete.not_nil!.summary
+    assert delete.not_nil!.arity.one?
+    assert_equal "<id>", delete.not_nil!.usage_arguments
+    assert_includes delete.not_nil!.examples, "drarctl fulfillment-reports delete 20"
+    assert_includes delete.not_nil!.examples, "drarctl fulfillment-reports delete 20 --yes"
+    assert_equal "remove", remove.not_nil!.action
+    assert_equal "Remove an uploaded image attachment from a fulfillment report", remove.not_nil!.summary
+    assert_includes remove.not_nil!.examples, "drarctl fulfillment-reports remove 31"
+  end
+
+  def test_delete_help_names_the_usage_summary_yes_flag_and_examples
+    code, output, error = run_cli(["fulfillment-reports", "delete", "--help"], no_env)
+
+    assert_equal 0, code
+    assert_empty error
+    assert_includes output, "Usage: drarctl fulfillment-reports delete <id> [flags]"
+    assert_includes output, "Delete a fulfillment report"
+    assert_includes output, "--yes"
+    assert_includes output, "Skip the confirmation prompt (for scripted runs)"
+    assert_includes output, "\nEXAMPLES\n"
+    assert_includes output, "  $ drarctl fulfillment-reports delete 20\n"
+    assert_includes output, "  $ drarctl fulfillment-reports delete 20 --yes\n"
+  end
+
+  def test_the_resource_help_lists_delete_and_the_updated_summary
+    summary = "List, get, create, update, delete, upload or remove the account's fulfillment reports and images"
+
+    code, output, error = run_cli(["fulfillment-reports", "--help"], no_env)
+
+    assert_equal 0, code
+    assert_empty error
+    assert_equal summary, output.lines.first
+    assert_includes output, "delete:"
+    assert_includes output, "Delete a fulfillment report"
+
+    code, output, error = run_cli(["--help"], no_env)
+
+    assert_equal 0, code
+    assert_empty error
+    summary_line = output.lines.find(&.includes?("fulfillment-reports:"))
+    refute_nil summary_line
+    assert_includes summary_line.not_nil!, summary
+  end
+
+  def test_delete_needs_one_argument
+    with_server do |server|
+      code, output, error = run_cli(
+        ["fulfillment-reports", "delete"],
+        api_env(server),
+        input: IO::Memory.new("y\n"),
+      )
+
+      assert_equal 2, code
+      assert_empty output
+      assert_includes error, "fulfillment-reports delete needs one argument"
+      refute_includes error, "Delete fulfillment report"
+      assert_empty server.calls
+    end
+  end
+
+  def test_delete_takes_one_argument
+    with_server do |server|
+      code, output, error = run_cli(
+        ["fulfillment-reports", "delete", "20", "21"],
+        api_env(server),
+        input: IO::Memory.new("y\n"),
+      )
+
+      assert_equal 2, code
+      assert_empty output
+      assert_includes error, "fulfillment-reports delete takes one argument"
+      refute_includes error, "Delete fulfillment report"
+      assert_empty server.calls
+    end
+  end
+
+  def test_delete_refuses_an_id_that_is_not_a_positive_number_before_prompting_or_calling_api
+    ["0", "-1", "abc", "1.5"].each do |id|
+      with_server do |server|
+        code, output, error = run_cli(
+          ["fulfillment-reports", "delete", "--", id],
+          api_env(server),
+          input: IO::Memory.new("y\n"),
+        )
+
+        assert_equal 2, code, id
+        assert_empty output, id
+        assert_equal "drarctl: fulfillment-reports delete id needs a positive number\n", error, id
+        assert_empty server.calls, id
+        assert_equal 1, server.fulfillment_report_records.size, id
+      end
+    end
+  end
+
+  def test_delete_accepts_an_id_larger_than_int32
+    with_server do |server|
+      server.fulfillment_report_records.clear
+      server.fulfillment_report_records << JSON.parse(%({"id": 2147483648, "quantity_sent": 1}))
+
+      code, output, error = run_cli(
+        ["fulfillment-reports", "delete", "2147483648", "--yes"],
+        api_env(server),
+      )
+
+      assert_equal 0, code
+      assert_equal "id  2147483648\n", output
+      assert_empty error
+      assert_equal 1, server.calls.size
+      call = server.calls.last
+      assert_equal "DELETE", call.method
+      assert_equal "/api/fulfillment_reports/2147483648", call.path
+      assert_nil call.body
+      assert_empty server.fulfillment_report_records
+    end
+  end
+
+  def test_delete_with_confirmation_prompts_and_deletes_the_fulfillment_report
+    ["y\n", "yes\n", "YES\n", "  Yes  \n"].each do |answer|
+      with_server do |server|
+        code, output, error = run_cli(
+          ["fulfillment-reports", "delete", "20"],
+          api_env(server),
+          input: IO::Memory.new(answer),
+        )
+
+        assert_equal 0, code, answer.inspect
+        assert_equal "id  20\n", output, answer.inspect
+        assert_equal "Delete fulfillment report 20? [y/N]: ", error, answer.inspect
+        assert_equal 1, server.calls.size, answer.inspect
+        call = server.calls.last
+        assert_equal "DELETE", call.method, answer.inspect
+        assert_equal "/api/fulfillment_reports/20", call.path, answer.inspect
+        assert_nil call.body, answer.inspect
+        assert_equal "Bearer #{server.access_token}", call.headers["Authorization"]?, answer.inspect
+        assert_empty server.fulfillment_report_records, answer.inspect
+      end
+    end
+  end
+
+  def test_delete_aborts_without_confirmation_and_leaves_the_report
+    ["", "\n", "   \n", "n\n", "no\n", "NO\n", "maybe\n"].each do |answer|
+      with_server do |server|
+        code, output, error = run_cli(
+          ["fulfillment-reports", "delete", "20"],
+          api_env(server),
+          input: IO::Memory.new(answer),
+        )
+
+        expected_error = "Delete fulfillment report 20? [y/N]: " \
+                         "drarctl: aborted: the fulfillment report was not deleted; pass --yes to skip the prompt\n"
+
+        assert_equal 1, code, answer.inspect
+        assert_empty output, answer.inspect
+        assert_equal expected_error, error, answer.inspect
+        assert_includes error, "aborted", answer.inspect
+        assert_includes error, "--yes", answer.inspect
+        assert_empty server.calls, answer.inspect
+        assert_equal 1, server.fulfillment_report_records.size, answer.inspect
+        assert_equal 20, server.fulfillment_report_records.first["id"].as_i, answer.inspect
+      end
+    end
+  end
+
+  def test_delete_with_yes_skips_the_prompt_and_deletes_in_text
+    with_server do |server|
+      code, output, error = run_cli(
+        ["fulfillment-reports", "delete", "20", "--yes"],
+        api_env(server),
+        input: IO::Memory.new("n\n"),
+      )
+
+      assert_equal 0, code
+      assert_equal "id  20\n", output
+      assert_empty error
+      assert_equal 1, server.calls.size
+      call = server.calls.last
+      assert_equal "DELETE", call.method
+      assert_equal "/api/fulfillment_reports/20", call.path
+      assert_nil call.body
+      assert_equal "Bearer #{server.access_token}", call.headers["Authorization"]?
+      assert_empty server.fulfillment_report_records
+    end
+  end
+
+  def test_delete_in_json_prints_only_the_id
+    with_server do |server|
+      code, output, error = run_cli(
+        ["fulfillment-reports", "delete", "20", "--format=json", "--yes"],
+        api_env(server),
+      )
+
+      expected = <<-JSON
+        {
+          "id": "20"
+        }
+        JSON
+
+      assert_equal 0, code
+      assert_empty error
+      assert_equal "#{expected}\n", output
+      parsed = JSON.parse(output)
+      assert_equal ["id"], parsed.as_h.keys
+      assert_equal "20", parsed["id"].as_s
+      assert_empty server.fulfillment_report_records
+    end
+  end
+
+  def test_delete_in_markdown_prints_the_id_table
+    with_server do |server|
+      code, output, error = run_cli(
+        ["fulfillment-reports", "delete", "20", "--format=markdown", "--yes"],
+        api_env(server),
+      )
+
+      assert_equal 0, code
+      assert_empty error
+      assert_equal "| id  |\n| --- |\n| 20  |\n", output
+      assert_empty server.fulfillment_report_records
+    end
+  end
+
+  def test_delete_of_an_unknown_fulfillment_report_is_a_failure_with_the_scope_hint
+    with_server do |server|
+      code, output, error = run_cli(
+        ["fulfillment-reports", "delete", "999", "--yes"],
+        api_env(server),
+      )
+
+      assert_equal 1, code
+      assert_empty output
+      assert_includes error, "404"
+      assert_includes error, "Not Found"
+      assert_includes error, "manage:requests"
+      assert_includes error, "drarctl auth me"
+      assert_includes error, "drarctl auth login"
+      assert_equal 1, server.calls.size
+      assert_equal "DELETE", server.calls.last.method
+      assert_equal "/api/fulfillment_reports/999", server.calls.last.path
+      assert_equal 1, server.fulfillment_report_records.size
+    end
+  end
+
+  def test_delete_404_with_insufficient_scope_explains_the_write_scope
+    with_server do |server|
+      server.path_failures["/api/fulfillment_reports/20"] = {
+        HTTP::Status::NOT_FOUND,
+        %({"success":false,"error":{"code":"insufficient_scope","message":"Insufficient Scope","required_scope":"manage:requests"}}),
+      }
+
+      code, output, error = run_cli(
+        ["fulfillment-reports", "delete", "20", "--yes"],
+        api_env(server),
+      )
+
+      assert_equal 1, code
+      assert_empty output
+      assert_includes error, "Insufficient Scope"
+      assert_includes error, "manage:requests"
+      assert_includes error, "drarctl auth login"
+    end
+  end
+
+  def test_delete_403_explains_the_role_and_how_to_check_it
+    with_server do |server|
+      server.path_failures["/api/fulfillment_reports/20"] = {
+        HTTP::Status::FORBIDDEN,
+        %({"success":false,"error":{"code":"forbidden","message":"Access Denied"}}),
+      }
+
+      code, output, error = run_cli(
+        ["fulfillment-reports", "delete", "20", "--yes"],
+        api_env(server),
+      )
+
+      hint = "hint: the API answers 403 when the session's role is not allowed to delete fulfillment reports; " \
+             "check 'drarctl auth me' and sign in with an account that can delete them"
+
+      assert_equal 1, code
+      assert_empty output
+      assert_includes error, "403"
+      assert_includes error, "Access Denied"
+      assert_includes error, "role"
+      assert_includes error, "drarctl auth me"
+      assert_includes error, hint
+    end
+  end
+
+  def test_delete_422_explains_which_reports_the_api_deletes
+    with_server do |server|
+      server.fulfillment_report_records.clear
+      server.fulfillment_report_records << JSON.parse(
+        %({"id": 20, "code": "DA261223150735449", "quality": "good", "ttn_status": "untracked", "quantity_sent": 2, "created_at": "2026-11-30T12:00:00Z"}),
+      )
+
+      code, output, error = run_cli(
+        ["fulfillment-reports", "delete", "20", "--yes"],
+        api_env(server),
+      )
+
+      hint = "hint: the API deletes only a fulfillment report with unknown quality and a tracking status other than arrived or received"
+
+      assert_equal 1, code
+      assert_empty output
+      assert_includes error, "This record cannot be deleted."
+      assert_includes error, "unknown quality"
+      assert_includes error, "arrived"
+      assert_includes error, "received"
+      assert_includes error, hint
+      assert_equal 1, server.fulfillment_report_records.size
+    end
+  end
+
+  def test_delete_500_does_not_add_hints
+    with_server do |server|
+      server.path_failures["/api/fulfillment_reports/20"] = {
+        HTTP::Status::INTERNAL_SERVER_ERROR,
+        %({"success":false,"error":{"code":"failure","message":"the API refused the request"}}),
+      }
+
+      code, output, error = run_cli(
+        ["fulfillment-reports", "delete", "20", "--yes"],
+        api_env(server),
+      )
+
+      assert_equal 1, code
+      assert_empty output
+      assert_includes error, "the API refused the request"
+      refute_includes error, "hint:"
+      refute_includes error, "manage:requests"
+      refute_includes error, "the session's role is not allowed"
+      refute_includes error, "unknown quality"
+    end
+  end
+
+  def test_delete_without_credentials_exits_four
+    with_server do |server|
+      code, output, error = run_cli(
+        ["fulfillment-reports", "delete", "20", "--yes"],
+        signed_out_env(server),
+      )
+
+      assert_equal 4, code
+      assert_empty output
+      assert_includes error, "drarctl auth login"
+      assert_empty server.calls
+      assert_equal 1, server.fulfillment_report_records.size
+    end
+  end
+
+  def test_delete_with_a_refused_token_exits_four
+    with_server do |server|
+      code, output, error = run_cli(
+        ["fulfillment-reports", "delete", "20", "--yes"],
+        api_env(server, "not-the-token"),
+      )
+
+      assert_equal 4, code
+      assert_empty output
+      assert_includes error, "refused the credentials"
+      assert_includes error, server.api_url
+      assert_equal 1, server.calls.size
+      assert_equal "DELETE", server.calls.last.method
+      assert_equal "/api/fulfillment_reports/20", server.calls.last.path
+      assert_equal 1, server.fulfillment_report_records.size
+    end
+  end
 end

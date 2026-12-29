@@ -30,6 +30,7 @@ class CLITest < Minitest::Test
       {"fulfillment-reports", "get"},
       {"fulfillment-reports", "create"},
       {"fulfillment-reports", "update"},
+      {"fulfillment-reports", "delete"},
       {"fulfillment-reports", "upload"},
       {"fulfillment-reports", "remove"},
     }.each do |pair|

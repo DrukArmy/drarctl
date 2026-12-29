@@ -1195,6 +1195,160 @@ class ClientTest < Minitest::Test
     end
   end
 
+  def test_delete_fulfillment_report_deletes_the_record_and_returns_success
+    Drar::Fake::Server.run do |server|
+      response = server.client.delete_fulfillment_report(20)
+
+      call = server.calls.last
+      assert_equal "DELETE", call.method
+      assert_equal "/api/fulfillment_reports/20", call.path
+      assert_equal "Bearer #{server.access_token}", call.headers["Authorization"]?
+      assert_nil call.body
+      assert_equal %({"success":true}), response.to_json
+      assert_equal true, response["success"].as_bool
+      assert_empty server.fulfillment_report_records
+    end
+  end
+
+  def test_delete_fulfillment_report_accepts_a_string_id
+    Drar::Fake::Server.run do |server|
+      response = server.client.delete_fulfillment_report("20")
+
+      assert_equal "DELETE", server.calls.last.method
+      assert_equal "/api/fulfillment_reports/20", server.calls.last.path
+      assert_equal "Bearer #{server.access_token}", server.calls.last.headers["Authorization"]?
+      assert_equal true, response["success"].as_bool
+      assert_empty server.fulfillment_report_records
+    end
+  end
+
+  def test_delete_fulfillment_report_accepts_an_id_larger_than_int32
+    Drar::Fake::Server.run do |server|
+      server.fulfillment_report_records.clear
+      server.fulfillment_report_records << JSON.parse(%({"id": 2147483648, "quantity_sent": 1}))
+
+      response = server.client.delete_fulfillment_report("2147483648")
+
+      assert_equal "DELETE", server.calls.last.method
+      assert_equal "/api/fulfillment_reports/2147483648", server.calls.last.path
+      assert_equal true, response["success"].as_bool
+      assert_empty server.fulfillment_report_records
+    end
+  end
+
+  def test_delete_fulfillment_report_of_an_unknown_id_raises_client_error
+    Drar::Fake::Server.run do |server|
+      error = assert_raises(Drar::ClientError) do
+        server.client.delete_fulfillment_report(999)
+      end
+
+      assert_instance_of Drar::ClientError, error
+      assert_equal 404, error.response.try(&.status_code)
+      assert_includes error.message.to_s, "Not Found"
+      body = JSON.parse(error.response.not_nil!.body)
+      assert_equal false, body["success"].as_bool
+      assert_equal "not_found", body["error"]["code"].as_s
+      assert_equal "Not Found", body["error"]["message"].as_s
+      assert_equal "DELETE", server.calls.last.method
+      assert_equal "/api/fulfillment_reports/999", server.calls.last.path
+      assert_equal 1, server.fulfillment_report_records.size
+    end
+  end
+
+  def test_delete_fulfillment_report_refuses_a_report_with_a_known_quality
+    Drar::Fake::Server.run do |server|
+      server.fulfillment_report_records.clear
+      server.fulfillment_report_records << JSON.parse(%({"id": 20, "quality": "good", "quantity_sent": 1}))
+      before = server.fulfillment_report_records.first.to_json
+
+      error = assert_raises(Drar::ClientError) do
+        server.client.delete_fulfillment_report(20)
+      end
+
+      assert_instance_of Drar::ClientError, error
+      assert_equal 422, error.response.try(&.status_code)
+      assert_includes error.field_errors, {"base", "This record cannot be deleted."}
+      body = JSON.parse(error.response.not_nil!.body)
+      entry = body["error"]["fields"]["base"].as_a.first
+      assert_equal "record_not_destroyable", entry["code"].as_s
+      assert_equal "This record cannot be deleted.", entry["message"].as_s
+      assert_equal before, server.fulfillment_report_records.first.to_json
+    end
+  end
+
+  def test_delete_fulfillment_report_refuses_arrived_and_received_reports
+    ["arrived", "received"].each do |status|
+      Drar::Fake::Server.run do |server|
+        server.fulfillment_report_records.clear
+        server.fulfillment_report_records << JSON.parse(%({"id": 20, "quality": "unknown", "ttn_status": "#{status}"}))
+        before = server.fulfillment_report_records.first.to_json
+
+        error = assert_raises(Drar::ClientError) do
+          server.client.delete_fulfillment_report(20)
+        end
+
+        assert_instance_of Drar::ClientError, error, status
+        assert_equal 422, error.response.try(&.status_code), status
+        assert_includes error.field_errors, {"base", "This record cannot be deleted."}, status
+        assert_equal before, server.fulfillment_report_records.first.to_json, status
+      end
+    end
+  end
+
+  def test_delete_fulfillment_report_allows_unknown_quality_and_other_tracking_statuses
+    [
+      %({"id": 20}),
+      %({"id": 20, "quality": "unknown"}),
+      %({"id": 20, "quality": "unknown", "ttn_status": "untracked"}),
+      %({"id": 20, "quality": "unknown", "ttn_status": "in_city"}),
+      %({"id": 20, "quality": "unknown", "ttn_status": "registered"}),
+    ].each do |json|
+      Drar::Fake::Server.run do |server|
+        server.fulfillment_report_records.clear
+        server.fulfillment_report_records << JSON.parse(json)
+
+        response = server.client.delete_fulfillment_report(20)
+
+        assert_equal true, response["success"].as_bool, json
+        assert_empty server.fulfillment_report_records, json
+      end
+    end
+  end
+
+  def test_delete_fulfillment_report_falls_back_to_success_on_an_empty_or_non_json_body
+    ["", "OK"].each do |body|
+      Drar::Fake::Server.run do |server|
+        server.path_failures["/api/fulfillment_reports/20"] = {HTTP::Status::OK, body}
+
+        deleted = server.client.delete_fulfillment_report(20)
+
+        assert_equal %({"success":true}), deleted.to_json
+        assert_equal true, deleted["success"].as_bool
+        assert_equal "DELETE", server.calls.last.method
+        assert_equal "/api/fulfillment_reports/20", server.calls.last.path
+      end
+    end
+  end
+
+  def test_fake_server_does_not_treat_a_nested_delete_under_a_report_as_deleting_the_report
+    Drar::Fake::Server.run do |server|
+      response = HTTP::Client.delete(
+        "#{server.api_url}/api/fulfillment_reports/20/trackings/999",
+        headers: HTTP::Headers{"Authorization" => "Bearer #{server.access_token}"},
+      )
+
+      assert_equal 404, response.status_code
+      body = JSON.parse(response.body)
+      assert_equal false, body["success"].as_bool
+      assert_equal "unknown endpoint", body["error"]["code"].as_s
+      assert_equal "unknown endpoint", body["error"]["message"].as_s
+      assert_equal "DELETE", server.calls.last.method
+      assert_equal "/api/fulfillment_reports/20/trackings/999", server.calls.last.path
+      assert_equal 1, server.fulfillment_report_records.size
+      assert_equal 20, server.fulfillment_report_records.first["id"].as_i
+    end
+  end
+
   private def seed_cancelable_fulfillment_request(
     server : Drar::Fake::Server,
     state : String = "accepted",
