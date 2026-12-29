@@ -121,7 +121,7 @@ class CLICommandsDiscussionThreadsTest < Minitest::Test
       code, output, error = run_cli(["discussion-threads", "list"] + FILTERS, api_env(server))
 
       assert_equal 0, code
-      assert_equal "Showing 0 of 0 discussion-threads\nNo records.\n", output
+      assert_equal "No records.\n", output
       assert_empty error
 
       code, output, error = run_cli(["discussion-threads", "list", "--format=json"] + FILTERS, api_env(server))

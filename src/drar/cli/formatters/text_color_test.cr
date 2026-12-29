@@ -48,6 +48,18 @@ class CLITextFormatterColorTest < Minitest::Test
     io.to_s
   end
 
+  def summary_output(
+    shown : Int32,
+    total : Int32,
+    resource : String,
+    mode : String = "always",
+  ) : String
+    io = IO::Memory.new
+    formatter(mode).summary io, shown, total, resource
+
+    io.to_s
+  end
+
   def single_line(key : String, value : String, width : Int32 = 13) : String
     "#{KEY}#{key}#{RESET}#{" " * (width - key.size + 2)}#{value}"
   end
@@ -402,5 +414,14 @@ class CLITextFormatterColorTest < Minitest::Test
 
   def test_no_records_stays_plain_in_color_mode
     assert_equal "No records.\n", list_output([] of Drar::CLI::Record)
+  end
+
+  def test_a_summary_is_dimmed_in_color_mode
+    assert_equal "\e[2mShowing 2 of 5 requests\e[0m\n", summary_output(2, 5, "requests")
+  end
+
+  def test_an_empty_summary_writes_nothing_in_color_mode
+    assert_equal "", summary_output(0, 0, "requests")
+    assert_equal "", summary_output(0, 5, "requests", "never")
   end
 end

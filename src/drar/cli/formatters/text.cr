@@ -51,8 +51,11 @@ module Drar
         end
       end
 
-      # Writes the gh-style summary line, dimmed when color is on.
+      # Writes the gh-style summary line, dimmed when color is on. An empty
+      # list has no summary; its formatter writes the empty message instead.
       def summary(io : IO, shown : Int32, total : Int32, resource : String) : Nil
+        return if shown.zero?
+
         line = "Showing #{shown} of #{total} #{resource}"
 
         io.puts color?(io) ? "#{DIM}#{line}#{RESET}" : line

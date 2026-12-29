@@ -108,7 +108,7 @@ class CLICommandsDiscussionCommentsTest < Minitest::Test
       code, output, error = run_cli(["discussion-comments", "list"] + FILTERS, api_env(server))
 
       assert_equal 0, code
-      assert_equal "Showing 0 of 0 discussion-comments\nNo records.\n", output
+      assert_equal "No records.\n", output
       assert_empty error
 
       code, output, error = run_cli(["discussion-comments", "list", "--format=json"] + FILTERS, api_env(server))

@@ -229,7 +229,7 @@ class CLICommandsRequestsTest < Minitest::Test
       code, output, error = run_cli(["requests", "list"], api_env(server))
 
       assert_equal 0, code
-      assert_equal "Showing 0 of 0 requests\nNo records.\n", output
+      assert_equal "No records.\n", output
       assert_empty error
 
       code, output, error = run_cli(["requests", "list", "--format=json"], api_env(server))

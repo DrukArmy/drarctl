@@ -68,6 +68,18 @@ class CLICommandsNotificationsTest < Minitest::Test
     end
   end
 
+  def test_list_with_no_records_says_no_records
+    with_server do |server|
+      server.notification_records.clear
+
+      code, output, error = run_cli(["notifications", "list"], api_env(server))
+
+      assert_equal 0, code
+      assert_equal "No records.\n", output
+      assert_empty error
+    end
+  end
+
   def test_list_falls_back_to_the_english_title
     with_server do |server|
       server.notification_records.clear
@@ -298,8 +310,7 @@ class CLICommandsNotificationsTest < Minitest::Test
 
       assert_equal 0, code
       assert_empty error
-      assert_equal "Showing 0 of 0 notifications", output.lines.first
-      assert_includes output, "No records."
+      assert_equal "No records.\n", output
       assert_equal "/api/my/notifications/active", server.calls.last.path
     end
   end

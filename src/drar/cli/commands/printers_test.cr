@@ -123,7 +123,7 @@ class CLICommandsPrintersTest < Minitest::Test
       code, output, error = run_cli(["printers", "list"], api_env(server))
 
       assert_equal 0, code
-      assert_equal "Showing 0 of 0 printers\nNo records.\n", output
+      assert_equal "No records.\n", output
       assert_empty error
 
       code, output, error = run_cli(["printers", "list", "--format=json"], api_env(server))
@@ -2211,6 +2211,18 @@ class CLICommandsPrintersTest < Minitest::Test
     end
   end
 
+  def test_manufacturers_list_with_no_records_says_no_records
+    with_server do |server|
+      server.printer_manufacturer_records.clear
+
+      code, output, error = run_cli(["printer-manufacturers", "list"], api_env(server))
+
+      assert_equal 0, code
+      assert_equal "No records.\n", output
+      assert_empty error
+    end
+  end
+
   def test_models_list_can_be_filtered_by_manufacturer
     with_server do |server|
       server.printer_model_records.clear
@@ -2275,7 +2287,7 @@ class CLICommandsPrintersTest < Minitest::Test
 
       assert_equal 0, code
       assert_empty error
-      assert_equal "Showing 0 of 0 printer-models", output.lines.first
+      assert_equal "No records.\n", output
       refute_includes output, "MK4"
       # The catalog is read, but no /models path is called for an unknown name.
       assert_equal [Drar::Client::PRINTER_MANUFACTURERS_PATH], server.calls.map(&.path)
@@ -2289,7 +2301,7 @@ class CLICommandsPrintersTest < Minitest::Test
       # `abc` is a name, not an invalid id: it is simply not in the catalog.
       assert_equal 0, code
       assert_empty error
-      assert_equal "Showing 0 of 0 printer-models", output.lines.first
+      assert_equal "No records.\n", output
       assert_equal [Drar::Client::PRINTER_MANUFACTURERS_PATH], server.calls.map(&.path)
     end
   end
@@ -2428,7 +2440,7 @@ class CLICommandsPrintersTest < Minitest::Test
 
       assert_equal 0, code
       assert_empty error
-      assert_equal "Showing 0 of 0 printer-models", output.lines.first
+      assert_equal "No records.\n", output
     end
   end
 
@@ -2805,7 +2817,7 @@ class CLICommandsPrintersTest < Minitest::Test
 
       assert_equal 0, code
       assert_empty error
-      assert_equal "Showing 0 of 0 printers\nNo records.\n", output
+      assert_equal "No records.\n", output
     end
   end
 
@@ -2988,7 +3000,7 @@ class CLICommandsPrintersTest < Minitest::Test
 
       assert_equal 0, code
       assert_empty error
-      assert_equal "Showing 0 of 0 printer-models\nNo records.\n", output
+      assert_equal "No records.\n", output
     end
   end
 
@@ -4024,7 +4036,7 @@ class CLICommandsPrintersTest < Minitest::Test
 
       assert_equal 0, code
       assert_empty error
-      assert_equal "Showing 0 of 0 printer-models\nNo records.\n", output
+      assert_equal "No records.\n", output
       assert_equal "nope", last_params(server)["q"]?
     end
   end

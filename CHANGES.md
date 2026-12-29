@@ -429,6 +429,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Empty list output prints only `No records.` without a `Showing 0 of 0` summary line.
 - `fulfillment-requests cancel` no longer prints a curated table of blank
   fields when the API returns only `{"success":true,"message":"Success!"}`:
   it prints `id` and `state: cancelled` in text, JSON and markdown, and keeps

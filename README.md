@@ -359,7 +359,8 @@ reads the session file, so an encrypted one asks for its passphrase.
 Lists start with a gh-style summary such as `Showing 2 of 2 requests`: the
 number of records shown and the endpoint's total count, or when a list filters
 locally (`printers` or `printer-manufacturers`) the number of matching records
-after filters and before `--limit`.
+after filters and before `--limit`. An empty list omits the summary and prints
+only `No records.`
 In `text` output the summary is dimmed when color is on; `json` and
 `markdown` output stay free of it. Lists print the useful columns.
 `requests list` shows a request's `id`,
@@ -850,8 +851,8 @@ a tty a missing one is a usage error. `--scope` is optional.
 
 - `text` — a `Showing X of Y <resource>` summary line followed by aligned
   columns, one record per line under an uppercase header and a dashed rule;
-  numeric columns (quantities, counts, amounts) are right-aligned. `get` is
-  a key/value table.
+  numeric columns (quantities, counts, amounts) are right-aligned. An empty
+  list prints only `No records.` `get` is a key/value table.
 - `json` — the API's own field names, an array for a list and an object for one
   record. Values are flattened to strings and nested objects become compact
   JSON, so this is for reading rather than for `jq` on nested structures.

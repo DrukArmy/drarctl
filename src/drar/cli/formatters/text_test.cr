@@ -22,6 +22,13 @@ class CLITextFormatterTest < Minitest::Test
     io.to_s
   end
 
+  def summarized(shown : Int32, total : Int32, resource : String) : String
+    io = IO::Memory.new
+    formatter.summary io, shown, total, resource
+
+    io.to_s
+  end
+
   def test_a_list_is_one_line_per_record_with_the_columns_lined_up
     expected = <<-TEXT
       ID  NAME  TAGS
@@ -110,8 +117,25 @@ class CLITextFormatterTest < Minitest::Test
   end
 
   def test_no_records_says_so
-    assert_equal "#{Drar::CLI::TextFormatter::EMPTY}\n", formatted([] of Drar::CLI::Record)
     assert_equal "No records.\n", formatted([] of Drar::CLI::Record)
+  end
+
+  def test_a_summary_line_shows_the_counts_and_resource
+    assert_equal "Showing 2 of 5 requests\n", summarized(2, 5, "requests")
+  end
+
+  def test_a_summary_is_omitted_when_no_records_are_shown
+    assert_equal "", summarized(0, 0, "requests")
+    assert_equal "", summarized(0, 5, "requests")
+  end
+
+  def test_an_empty_list_writes_only_no_records_without_a_summary
+    io = IO::Memory.new
+    text_formatter = formatter
+    text_formatter.summary io, 0, 0, "requests"
+    text_formatter.list io, [] of Drar::CLI::Record
+
+    assert_equal "No records.\n", io.to_s
   end
 
   def test_a_multiline_cell_keeps_the_columns_aligned

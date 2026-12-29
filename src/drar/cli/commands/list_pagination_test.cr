@@ -1425,7 +1425,7 @@ class CLICommandsListPaginationTest < Minitest::Test
 
       assert_equal 0, code
       assert_empty error
-      assert_equal "Showing 0 of 0 printers\nNo records.\n", output
+      assert_equal "No records.\n", output
 
       code, output, error = run_cli(["printers", "list", "--format=json"], env)
 
@@ -1444,7 +1444,7 @@ class CLICommandsListPaginationTest < Minitest::Test
 
         assert_equal 0, code
         assert_empty error
-        assert_equal "Showing 0 of 0 printers\nNo records.\n", output
+        assert_equal "No records.\n", output
 
         code, output, error = run_cli(["printers", "list", "--format=json"], env)
 

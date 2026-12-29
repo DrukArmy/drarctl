@@ -286,7 +286,7 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       code, output, error = run_cli(["fulfillment-reports", "list"], api_env(server))
 
       assert_equal 0, code
-      assert_equal "Showing 0 of 0 fulfillment-reports\nNo records.\n", output
+      assert_equal "No records.\n", output
       assert_empty error
     end
   end
