@@ -865,7 +865,7 @@ class CLICommandsRequestsTest < Minitest::Test
         type        print
         state       confirmed
         quantity    10
-        product     Tourniquet
+        product     Tourniquet (PRD-1)
         variant     MEGA (Тип: Стандарт)
         options     Тип: Стандарт
         created_at  2026-11-30T10:00:00Z
@@ -1032,7 +1032,7 @@ class CLICommandsRequestsTest < Minitest::Test
       assert_equal "2", parsed["id"].as_s
       assert_equal "reserved", parsed["state"].as_s
       assert_equal "5", parsed["quantity"].as_s
-      assert_equal "Patch", parsed["product"].as_s
+      assert_equal "Patch (PRD-2)", parsed["product"].as_s
     end
   end
 
@@ -1051,7 +1051,7 @@ class CLICommandsRequestsTest < Minitest::Test
       assert_equal "print", parsed["type"].as_s
       assert_equal "confirmed", parsed["state"].as_s
       assert_equal "10", parsed["quantity"].as_s
-      assert_equal "Tourniquet", parsed["product"].as_s
+      assert_equal "Tourniquet (PRD-1)", parsed["product"].as_s
     end
   end
 
@@ -1076,7 +1076,7 @@ class CLICommandsRequestsTest < Minitest::Test
       assert_equal 0, code
       assert_empty error
       assert_includes output, "reserved"
-      assert_includes output, "Patch"
+      assert_includes output, "Patch (PRD-2)"
       refute_includes output, "print_specs"
     end
   end
@@ -2682,7 +2682,7 @@ class CLICommandsRequestsTest < Minitest::Test
 
         assert_equal 0, code
         assert_empty error
-        assert_includes output, "Tourniquet"
+        assert_includes output, "Tourniquet (PRD-1)"
         assert_equal "#{Drar::Client::REQUESTS_PATH}/#{canonical}", server.calls.last.path
         server.calls.each do |call|
           assert_equal canonical, call.path.split('/')[3], "expected #{given.inspect} to reach the API as #{canonical.inspect}, got #{call.path.inspect}"

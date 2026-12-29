@@ -103,6 +103,22 @@ module Drar
         localized(product, "name_uk", "name", "name_en")
       end
 
+      # The API's product code of a product object, when it is a scalar.
+      def product_code(product : JSON::Any) : String?
+        text_value(product, "code").try(&.strip).presence
+      end
+
+      # The readable product label: name with the API's code in parentheses,
+      # or whichever of the two is present.
+      def product_with_code(product : JSON::Any) : String?
+        name = product_name(product).try(&.strip).presence
+        code = product_code(product)
+        return name unless code
+        return code unless name
+
+        "#{name} (#{code})"
+      end
+
       # The readable variant of a product variant object: the SKU alone, or
       # `SKU (display)` when its options, name or slug say more.
       def variant(product_variant : JSON::Any) : String?

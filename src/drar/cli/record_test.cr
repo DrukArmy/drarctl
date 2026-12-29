@@ -83,4 +83,71 @@ class CLIRecordTest < Minitest::Test
     assert_equal [] of String, Drar::CLI::Fields.print_specs(JSON.parse(%({"name": "nope"})))
     assert_equal [] of String, Drar::CLI::Fields.print_specs(JSON.parse("null"))
   end
+
+  def test_product_code_reads_a_scalar_code
+    assert_equal "PRD-1", Drar::CLI::Fields.product_code(JSON.parse(%({"name_uk": "Tourniquet", "code": "PRD-1"})))
+    assert_equal "42", Drar::CLI::Fields.product_code(JSON.parse(%({"name_uk": "Tourniquet", "code": 42})))
+    assert_equal "PRD-2", Drar::CLI::Fields.product_code(JSON.parse(%({"code": "  PRD-2  "})))
+  end
+
+  def test_product_code_ignores_missing_blank_and_non_scalar_codes
+    [
+      %({"name_uk": "Tourniquet"}),
+      %({"code": null}),
+      %({"code": ""}),
+      %({"code": "   "}),
+      %({"code": {"value": "PRD-1"}}),
+      %({"code": ["PRD-1"]}),
+    ].each do |json|
+      assert_nil Drar::CLI::Fields.product_code(JSON.parse(json)), json
+    end
+    assert_nil Drar::CLI::Fields.product_code(JSON.parse(%("Tourniquet")))
+  end
+
+  def test_product_with_code_joins_name_and_code_with_plain_parentheses
+    assert_equal "Tourniquet (PRD-1)", Drar::CLI::Fields.product_with_code(JSON.parse(%({"name_uk": "Tourniquet", "code": "PRD-1"})))
+    assert_equal "Patch (PRD-2)", Drar::CLI::Fields.product_with_code(JSON.parse(%({"name_uk": "", "name": "Patch", "code": "PRD-2"})))
+    assert_equal "Tourniquet (42)", Drar::CLI::Fields.product_with_code(JSON.parse(%({"name_en": "Tourniquet", "code": 42})))
+  end
+
+  def test_product_with_code_strips_surrounding_whitespace_from_the_name
+    assert_equal "Tourniquet (PRD-1)", Drar::CLI::Fields.product_with_code(JSON.parse(%({"name_uk": "  Tourniquet  ", "code": "PRD-1"})))
+  end
+
+  def test_product_with_code_falls_back_to_name_when_code_is_unusable
+    [
+      %({"name_uk": "Tourniquet"}),
+      %({"name_uk": "Tourniquet", "code": null}),
+      %({"name_uk": "Tourniquet", "code": ""}),
+      %({"name_uk": "Tourniquet", "code": "  "}),
+      %({"name_uk": "Tourniquet", "code": {"value": "PRD-1"}}),
+      %({"name_uk": "Tourniquet", "code": ["PRD-1"]}),
+    ].each do |json|
+      assert_equal "Tourniquet", Drar::CLI::Fields.product_with_code(JSON.parse(json)), json
+    end
+  end
+
+  def test_product_with_code_falls_back_to_code_when_name_is_unusable
+    cases = {
+      %({"code": "PRD-1"})                                               => "PRD-1",
+      %({"name_uk": "", "name": "  ", "name_en": null, "code": "PRD-1"}) => "PRD-1",
+      %({"name_uk": {"uk": "Tourniquet"}, "code": 7})                    => "7",
+      %({"name_uk": {}, "code": "PRD-1"})                                => "PRD-1",
+    }
+    cases.each do |json, expected|
+      assert_equal expected, Drar::CLI::Fields.product_with_code(JSON.parse(json)), json
+    end
+  end
+
+  def test_product_with_code_returns_nil_when_both_name_and_code_are_unusable
+    [
+      %({}),
+      %({"name_uk": "", "name": " ", "code": ""}),
+      %({"name_uk": {"uk": "Tourniquet"}, "code": ["PRD-1"]}),
+      %({"name_uk": null, "code": null}),
+    ].each do |json|
+      assert_nil Drar::CLI::Fields.product_with_code(JSON.parse(json)), json
+    end
+    assert_nil Drar::CLI::Fields.product_with_code(JSON.parse("null"))
+  end
 end

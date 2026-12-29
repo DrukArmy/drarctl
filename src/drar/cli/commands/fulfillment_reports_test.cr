@@ -124,14 +124,14 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_includes output, "#{KEY}ttn#{RESET}              #{ACCENT}20450000000000#{RESET}"
       assert_includes output, "#{DIM}2026-11-30T12:00:00Z#{RESET}"
       assert_includes output, "#{KEY}request#{RESET}          #{ACCENT}1#{RESET}"
-      assert_includes output, "#{KEY}product#{RESET}          #{ACCENT}Tourniquet#{RESET}"
+      assert_includes output, "#{KEY}product#{RESET}          #{ACCENT}Tourniquet (PRD-1)#{RESET}"
       assert_includes output, "#{KEY}variant#{RESET}          MEGA (Тип: Стандарт)"
       assert_includes output, "#{KEY}options#{RESET}          Тип: Стандарт"
       assert_includes output, "#{BOLD}fulfillment_request#{RESET}"
       assert_includes output, "  #{KEY}id#{RESET}          #{ACCENT}10#{RESET}"
       assert_includes output, "  #{KEY}created_at#{RESET}  #{DIM}2026-11-30T10:00:00Z#{RESET}"
       assert_includes output, "  #{KEY}request#{RESET}     #{ACCENT}1#{RESET}"
-      assert_includes output, "  #{KEY}product#{RESET}     #{ACCENT}Tourniquet#{RESET}"
+      assert_includes output, "  #{KEY}product#{RESET}     #{ACCENT}Tourniquet (PRD-1)#{RESET}"
       assert_includes output, "  #{KEY}variant#{RESET}     MEGA (Тип: Стандарт)"
       assert_includes output, "  #{KEY}options#{RESET}     Тип: Стандарт"
       refute_includes output, "#{BOLD}request#{RESET}"
@@ -152,7 +152,7 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_empty error
       refute_includes output, "\e["
       assert_includes output, "request          1\n"
-      assert_includes output, "product          Tourniquet\n"
+      assert_includes output, "product          Tourniquet (PRD-1)\n"
       assert_includes output, "variant          MEGA (Тип: Стандарт)\n"
       assert_includes output, "options          Тип: Стандарт\n"
       assert_includes output, "code             DA261223150735449"
@@ -331,7 +331,7 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
         id               20
         code             DA261223150735449
         request          1
-        product          Tourniquet
+        product          Tourniquet (PRD-1)
         variant          MEGA (Тип: Стандарт)
         options          Тип: Стандарт
         quantity_sent    2
@@ -347,7 +347,7 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
         "  id          10",
         "  created_at  2026-11-30T10:00:00Z",
         "  request     1",
-        "  product     Tourniquet",
+        "  product     Tourniquet (PRD-1)",
         "  variant     MEGA (Тип: Стандарт)",
         "  options     Тип: Стандарт",
       ], section(output, "fulfillment_request")
@@ -375,11 +375,11 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
         parsed.as_h.keys.select { |key| %w[request product variant options].includes?(key) }
       assert parsed.as_h.keys.index("request").not_nil! < parsed.as_h.keys.index("fulfillment_request").not_nil!
       assert_equal "1", parsed["request"].as_s
-      assert_equal "Tourniquet", parsed["product"].as_s
+      assert_equal "Tourniquet (PRD-1)", parsed["product"].as_s
       assert_equal "MEGA (Тип: Стандарт)", parsed["variant"].as_s
       assert_equal "Тип: Стандарт", parsed["options"].as_s
       assert_equal(
-        %({"id":10,"created_at":"2026-11-30T10:00:00Z","request":"1","product":"Tourniquet","variant":"MEGA (Тип: Стандарт)","options":"Тип: Стандарт"}),
+        %({"id":10,"created_at":"2026-11-30T10:00:00Z","request":"1","product":"Tourniquet (PRD-1)","variant":"MEGA (Тип: Стандарт)","options":"Тип: Стандарт"}),
         parsed["fulfillment_request"].as_s,
       )
       assert_equal "20450000000000", parsed["ttn"].as_s
@@ -412,7 +412,7 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_equal "20", cells[headings.index("id").not_nil!]
       assert_equal "DA261223150735449", cells[headings.index("code").not_nil!]
       assert_equal "1", cells[headings.index("request").not_nil!]
-      assert_equal "Tourniquet", cells[headings.index("product").not_nil!]
+      assert_equal "Tourniquet (PRD-1)", cells[headings.index("product").not_nil!]
       assert_equal "MEGA (Тип: Стандарт)", cells[headings.index("variant").not_nil!]
       assert_equal "Тип: Стандарт", cells[headings.index("options").not_nil!]
       assert_equal "2", cells[headings.index("quantity_sent").not_nil!]
@@ -420,7 +420,7 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_equal "np", cells[headings.index("shipping_method").not_nil!]
       assert_equal "2026-11-30T12:00:00Z", cells[headings.index("created_at").not_nil!]
       assert_equal(
-        %({"id":10,"created_at":"2026-11-30T10:00:00Z","request":"1","product":"Tourniquet","variant":"MEGA (Тип: Стандарт)","options":"Тип: Стандарт"}),
+        %({"id":10,"created_at":"2026-11-30T10:00:00Z","request":"1","product":"Tourniquet (PRD-1)","variant":"MEGA (Тип: Стандарт)","options":"Тип: Стандарт"}),
         cells[headings.index("fulfillment_request").not_nil!],
       )
       refute_includes headings, "request_product"
@@ -577,7 +577,7 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_equal [
         "id                           22",
         "request                      1",
-        "product                      Tourniquet",
+        "product                      Tourniquet (PRD-1)",
         "variant                      MEGA (Тип: Стандарт)",
         "options                      Тип: Стандарт",
         "quantity_sent                3",
@@ -590,7 +590,7 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
         "  id          10",
         "  created_at  2026-11-30T10:00:00Z",
         "  request     1",
-        "  product     Tourniquet",
+        "  product     Tourniquet (PRD-1)",
         "  variant     MEGA (Тип: Стандарт)",
         "  options     Тип: Стандарт",
       ].each do |line|
@@ -660,13 +660,13 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_empty error
       assert_equal "22", parsed["id"].as_s
       assert_equal "1", parsed["request"].as_s
-      assert_equal "Tourniquet", parsed["product"].as_s
+      assert_equal "Tourniquet (PRD-1)", parsed["product"].as_s
       assert_equal "MEGA (Тип: Стандарт)", parsed["variant"].as_s
       assert_equal "Тип: Стандарт", parsed["options"].as_s
       curated = JSON.parse(parsed["fulfillment_request"].as_s)
       assert_equal 10, curated["id"].as_i
       assert_equal "1", curated["request"].as_s
-      assert_equal "Tourniquet", curated["product"].as_s
+      assert_equal "Tourniquet (PRD-1)", curated["product"].as_s
       assert_equal "MEGA (Тип: Стандарт)", curated["variant"].as_s
       assert_equal "Тип: Стандарт", curated["options"].as_s
       checks = curated["quality_checks"].as_s
@@ -705,7 +705,7 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       headings = markdown_cells(lines[0])
       cells = markdown_cells(lines[2])
       assert_equal "1", cells[headings.index("request").not_nil!]
-      assert_equal "Tourniquet", cells[headings.index("product").not_nil!]
+      assert_equal "Tourniquet (PRD-1)", cells[headings.index("product").not_nil!]
       assert_equal "MEGA (Тип: Стандарт)", cells[headings.index("variant").not_nil!]
       assert_equal "Тип: Стандарт", cells[headings.index("options").not_nil!]
       assert cells[headings.index("fulfillment_request").not_nil!].starts_with?(%({"id":10))
@@ -1145,12 +1145,12 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
         "  id          10",
         "  created_at  2026-11-30T10:00:00Z",
         "  request     1",
-        "  product     Tourniquet",
+        "  product     Tourniquet (PRD-1)",
         "  variant     MEGA (Тип: Стандарт)",
         "  options     Тип: Стандарт",
       ], section(output, "fulfillment_request")
       assert_equal "1", flat_field(output, "request")
-      assert_equal "Tourniquet", flat_field(output, "product")
+      assert_equal "Tourniquet (PRD-1)", flat_field(output, "product")
       assert_equal "MEGA (Тип: Стандарт)", flat_field(output, "variant")
       assert_equal "Тип: Стандарт", flat_field(output, "options")
       detail_keys = output.lines.take_while { |line| line != "fulfillment_request" }
@@ -1208,13 +1208,13 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_equal "np", parsed["shipping_method"].as_s
       assert_equal "Looks good", parsed["fulfillment_request_comment"].as_s
       assert_equal(
-        %({"id":10,"created_at":"2026-11-30T10:00:00Z","request":"1","product":"Tourniquet","variant":"MEGA (Тип: Стандарт)","options":"Тип: Стандарт"}),
+        %({"id":10,"created_at":"2026-11-30T10:00:00Z","request":"1","product":"Tourniquet (PRD-1)","variant":"MEGA (Тип: Стандарт)","options":"Тип: Стандарт"}),
         parsed["fulfillment_request"].as_s,
       )
       assert_equal %w[request product variant options],
         parsed.as_h.keys.select { |key| %w[request product variant options].includes?(key) }
       assert_equal "1", parsed["request"].as_s
-      assert_equal "Tourniquet", parsed["product"].as_s
+      assert_equal "Tourniquet (PRD-1)", parsed["product"].as_s
       assert_equal "MEGA (Тип: Стандарт)", parsed["variant"].as_s
       assert_equal "Тип: Стандарт", parsed["options"].as_s
       refute parsed.as_h.has_key?("request_product")
@@ -1281,13 +1281,13 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
 
       cells = markdown_cells(lines[2])
       assert_equal(
-        %({"id":10,"created_at":"2026-11-30T10:00:00Z","request":"1","product":"Tourniquet","variant":"MEGA (Тип: Стандарт)","options":"Тип: Стандарт"}),
+        %({"id":10,"created_at":"2026-11-30T10:00:00Z","request":"1","product":"Tourniquet (PRD-1)","variant":"MEGA (Тип: Стандарт)","options":"Тип: Стандарт"}),
         cells[header.index("fulfillment_request").not_nil!],
       )
       assert_equal %w[request product variant options],
         header.select { |key| %w[request product variant options].includes?(key) }
       assert_equal "1", cells[header.index("request").not_nil!]
-      assert_equal "Tourniquet", cells[header.index("product").not_nil!]
+      assert_equal "Tourniquet (PRD-1)", cells[header.index("product").not_nil!]
       assert_equal "MEGA (Тип: Стандарт)", cells[header.index("variant").not_nil!]
       assert_equal "Тип: Стандарт", cells[header.index("options").not_nil!]
 
@@ -1742,7 +1742,7 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_equal "Looks good", flat_field(output, "fulfillment_request_comment")
       assert_equal "2026-11-30T12:00:00Z", flat_field(output, "created_at")
       assert_equal "1", flat_field(output, "request")
-      assert_equal "Tourniquet", flat_field(output, "product")
+      assert_equal "Tourniquet (PRD-1)", flat_field(output, "product")
       assert_equal "MEGA (Тип: Стандарт)", flat_field(output, "variant")
       assert_equal "Тип: Стандарт", flat_field(output, "options")
       detail_keys = output.lines.take_while { |line| line != "fulfillment_request" }
@@ -1784,7 +1784,7 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
 
       assert_equal "20", parsed["id"].as_s
       assert_equal "1", parsed["request"].as_s
-      assert_equal "Tourniquet", parsed["product"].as_s
+      assert_equal "Tourniquet (PRD-1)", parsed["product"].as_s
       assert_equal "5", parsed["quantity_sent"].as_s
       assert_equal "20450000000001", parsed["ttn"].as_s
       assert_equal "untracked", parsed["ttn_status"].as_s
@@ -1834,11 +1834,11 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_equal %w[request product variant options],
         header.select { |key| %w[request product variant options].includes?(key) }
       assert_equal "1", cells[header.index("request").not_nil!]
-      assert_equal "Tourniquet", cells[header.index("product").not_nil!]
+      assert_equal "Tourniquet (PRD-1)", cells[header.index("product").not_nil!]
       assert_equal "MEGA (Тип: Стандарт)", cells[header.index("variant").not_nil!]
       assert_equal "Тип: Стандарт", cells[header.index("options").not_nil!]
       assert_equal(
-        %({"id":10,"created_at":"2026-11-30T10:00:00Z","request":"1","product":"Tourniquet","variant":"MEGA (Тип: Стандарт)","options":"Тип: Стандарт"}),
+        %({"id":10,"created_at":"2026-11-30T10:00:00Z","request":"1","product":"Tourniquet (PRD-1)","variant":"MEGA (Тип: Стандарт)","options":"Тип: Стандарт"}),
         cells[header.index("fulfillment_request").not_nil!],
       )
     end

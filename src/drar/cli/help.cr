@@ -50,15 +50,18 @@ module Drar
             same product details. When a payload embeds only an id, the CLI
             resolves the related request once and caches it for that run.
 
-            Text prints flat `request`, `product`, `variant` (SKU with localized
-            options or name/slug) and `options` lines in that order, with
-            `pressman_images` on `requests get`. Nested fulfillment requests
-            use the same labels, without raw nested JSON. In text, related
-            fulfillment reports show only `code`, `ttn` (even when blank),
-            `quantity_sent`, `quality`, `ttn_status`, `shipping_method` and
-            `created_at`, omitting fields already shown elsewhere. Other missing
-            or blank values are left out, and empty sections are omitted. JSON
-            and markdown keep the curated labels and values, including the full
+            Text prints flat `request`, `product` (the localized name followed
+            by the API's product code in parentheses, such as
+            `Tourniquet (PRD-1)`), `variant` (SKU with localized options or
+            name/slug) and `options` lines in that order, with `pressman_images`
+            on `requests get`. A missing code leaves the name alone, and a code
+            without a name shows alone. Nested fulfillment requests use the same
+            labels, without raw nested JSON. In text, related fulfillment
+            reports show only `code`, `ttn` (even when blank), `quantity_sent`,
+            `quality`, `ttn_status`, `shipping_method` and `created_at`,
+            omitting fields already shown elsewhere. Other missing or blank
+            values are left out, and empty sections are omitted. JSON and
+            markdown keep the curated labels and values, including the full
             related report fields and tracking entries, as structured fields.
             TEXT
         },

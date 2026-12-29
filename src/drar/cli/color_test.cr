@@ -462,7 +462,7 @@ class CLIColorTest < Minitest::Test
       assert_includes output, "#{KEY}id#{RESET}          #{ACCENT}1#{RESET}"
       assert_includes output, "#{KEY}created_at#{RESET}  #{TIME}2026-11-30T10:00:00Z#{RESET}"
       assert_includes output, "#{KEY}type#{RESET}        print\n"
-      assert_includes output, "#{KEY}product#{RESET}     #{ACCENT}Tourniquet#{RESET}\n"
+      assert_includes output, "#{KEY}product#{RESET}     #{ACCENT}Tourniquet (PRD-1)#{RESET}\n"
       assert_includes output, "#{KEY}variant#{RESET}     MEGA (Тип: Стандарт)\n"
       assert_includes output, "#{KEY}options#{RESET}     Тип: Стандарт\n"
       refute_includes output, "#{BOLD}product#{RESET}\n"

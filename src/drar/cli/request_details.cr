@@ -105,19 +105,19 @@ module Drar
 
       # Whether *request* already carries product or variant details.
       private def complete_request?(request : JSON::Any?) : Bool
-        !!(product(request).try { |item| Fields.product_name(item) } ||
+        !!(product(request).try { |item| Fields.product_with_code(item) } ||
           product_variant(request).try { |item| Fields.variant(item) })
       end
 
-      # A report's `request_product` stands in for a product name when the
-      # request lookup is unavailable or the request omits its product.
+      # A report's `request_product` stands in for a product when the request
+      # lookup is unavailable or the request omits its product.
       private def with_request_product(embedded : JSON::Any?, data : JSON::Any) : JSON::Any?
         fields = embedded.try(&.as_h?).dup || Hash(String, JSON::Any).new
         existing = JSON::Any.new(fields)
-        return embedded unless product(existing).try { |item| Fields.product_name(item) }.nil?
+        return embedded unless product(existing).try { |item| Fields.product_with_code(item) }.nil?
 
         request_product = Fields.node(data, "request_product")
-        return embedded unless request_product && Fields.product_name(request_product)
+        return embedded unless request_product && Fields.product_with_code(request_product)
 
         fields["product"] = request_product
         JSON::Any.new(fields)
@@ -136,7 +136,7 @@ module Drar
         entries = [] of Tuple(String, String)
         return entries unless request
 
-        if name = product(request).try { |item| Fields.product_name(item) }
+        if name = product(request).try { |item| Fields.product_with_code(item) }
           entries << {"name", name}
         end
         if display = product_variant(request).try { |item| Fields.variant(item) }

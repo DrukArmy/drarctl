@@ -175,6 +175,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Every detail view renders the product as its localized name followed by its
+  API product code in parentheses, such as `Tourniquet (PRD-1)`, in text,
+  color, JSON and markdown, including nested fulfillment-request and related
+  report sections. A missing code leaves the name alone, a missing name shows
+  just the code, and neither leaves the product out.
 - `requests get`, `fulfillment-requests` and `fulfillment-reports` share flat
   `request`, `product`, `variant` and `options` lines, also curated in nested
   fulfillment-request and fulfillment-report sections; missing related details

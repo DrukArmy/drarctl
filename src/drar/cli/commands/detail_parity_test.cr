@@ -50,15 +50,69 @@ class CLICommandsDetailParityTest < Minitest::Test
   private def seed_cancel_detail(server : Drar::Fake::Server) : Nil
     server.path_failures["/api/fulfillment_requests/10/cancel"] = {
       HTTP::Status::CREATED,
-      %({"id":10,"state":"cancelled","request":{"id":1,"product":{"name_uk":"Tourniquet"},"product_variant":{"sku":"MEGA","slug":"Standard","options":[{"variant":"Type","variant_uk":"Тип","variant_en":"Type","value":"Standard","value_uk":"Стандарт","value_en":"Standard"}]}},"reserved":1,"printed":1,"shipped":1,"created_at":"2026-11-30T10:00:00Z","updated_at":"2026-11-30T10:00:00Z"}),
+      %({"id":10,"state":"cancelled","request":{"id":1,"product":{"name_uk":"Tourniquet","code":"PRD-1"},"product_variant":{"sku":"MEGA","slug":"Standard","options":[{"variant":"Type","variant_uk":"Тип","variant_en":"Type","value":"Standard","value_uk":"Стандарт","value_en":"Standard"}]}},"reserved":1,"printed":1,"shipped":1,"created_at":"2026-11-30T10:00:00Z","updated_at":"2026-11-30T10:00:00Z"}),
     }
   end
 
   private def seed_unarchive_detail(server : Drar::Fake::Server) : Nil
     server.fulfillment_request_records.clear
     server.fulfillment_request_records << JSON.parse(
-      %({"id":10,"state":"cancelled","archived":true,"request":{"id":1,"product":{"name_uk":"Tourniquet"},"product_variant":{"sku":"MEGA","slug":"Standard","options":[{"variant":"Type","variant_uk":"Тип","value":"Standard","value_uk":"Стандарт"}]}},"quality_check_passed":true,"reserved":1,"printed":1,"shipped":5,"created_at":"2026-11-30T10:00:00Z","updated_at":"2026-11-30T10:00:00Z"}),
+      %({"id":10,"state":"cancelled","archived":true,"request":{"id":1,"product":{"name_uk":"Tourniquet","code":"PRD-1"},"product_variant":{"sku":"MEGA","slug":"Standard","options":[{"variant":"Type","variant_uk":"Тип","value":"Standard","value_uk":"Стандарт"}]}},"quality_check_passed":true,"reserved":1,"printed":1,"shipped":5,"created_at":"2026-11-30T10:00:00Z","updated_at":"2026-11-30T10:00:00Z"}),
     )
+  end
+
+  private def assert_product_label_in_all_formats(args : Array(String), label : String) : Nil
+    with_server do |server|
+      seed_cancel_detail(server) if args.includes?("cancel")
+      unarchiving = args.includes?("unarchive")
+      seed_unarchive_detail(server) if unarchiving
+
+      code, output, error = run_cli(args + ["--no-color"], api_env(server))
+      assert_equal 0, code, args.join(" ")
+      assert_empty error, args.join(" ")
+      assert_no_request_product_headings(output, args.join(" "))
+      product_line = flat_lines(output).find(&.starts_with?("product "))
+      assert product_line, args.join(" ")
+      assert_equal label, product_line.not_nil!.split(/\s+/, 2)[1].strip, args.join(" ")
+      refute_includes output, "`PRD-", args.join(" ")
+
+      seed_unarchive_detail(server) if unarchiving
+      code, output, error = run_cli(args + ["--color"], api_env(server))
+      assert_equal 0, code, args.join(" ")
+      assert_empty error, args.join(" ")
+      assert output.lines.any? { |line| line.includes?("#{KEY}product#{RESET}") && line.includes?("#{ACCENT}#{label}#{RESET}") }, args.join(" ")
+
+      seed_unarchive_detail(server) if unarchiving
+      code, output, error = run_cli(args + ["--format=json"], api_env(server))
+      assert_equal 0, code, args.join(" ")
+      assert_empty error, args.join(" ")
+      assert_equal label, JSON.parse(output)["product"].as_s, args.join(" ")
+      refute_includes output, "`PRD-", args.join(" ")
+
+      seed_unarchive_detail(server) if unarchiving
+      code, output, error = run_cli(args + ["--format=markdown"], api_env(server))
+      assert_equal 0, code, args.join(" ")
+      assert_empty error, args.join(" ")
+      lines = output.chomp.split("\n")
+      headings = markdown_cells(lines[0])
+      cells = markdown_cells(lines[2])
+      assert_equal label, cells[headings.index("product").not_nil!], args.join(" ")
+      refute_includes output, "`PRD-", args.join(" ")
+    end
+  end
+
+  private def seed_product_for_views(server : Drar::Fake::Server, product : String) : Nil
+    server.request_records << JSON.parse(%({"id": 700, "type": "print", "state": "confirmed", "quantity": 1, "product": #{product}, "created_at": "2026-11-30T10:00:00Z"}))
+    server.fulfillment_request_records << JSON.parse(%({"id": 700, "state": "approved", "request": {"id": 700, "product": #{product}}, "reserved": 1, "printed": 0, "shipped": 0, "created_at": "2026-11-30T10:00:00Z", "updated_at": "2026-11-30T10:00:00Z"}))
+    server.fulfillment_report_records << JSON.parse(%({"id": 700, "request": {"id": 700, "product": #{product}}, "quantity_sent": 1, "created_at": "2026-11-30T12:00:00Z"}))
+  end
+
+  private def view_cases : Array(Array(String))
+    [
+      ["requests", "get", "700"],
+      ["fulfillment-requests", "get", "700"],
+      ["fulfillment-reports", "get", "700"],
+    ]
   end
 
   private def seed_rich_report(server : Drar::Fake::Server) : Nil
@@ -119,7 +173,7 @@ class CLICommandsDetailParityTest < Minitest::Test
             "type        print",
             "state       confirmed",
             "quantity    10",
-            "product     Tourniquet",
+            "product     Tourniquet (PRD-1)",
             "variant     MEGA (Тип: Стандарт)",
             "options     Тип: Стандарт",
           ], flat[0, 7], label
@@ -131,7 +185,7 @@ class CLICommandsDetailParityTest < Minitest::Test
           assert_equal %w[request product variant options],
             flat.map(&.split(/\s+/, 2).first)[request_index.not_nil!, 4], label
           assert_equal "1", flat[request_index.not_nil!].split(/\s+/, 2)[1].strip, label
-          assert_equal "Tourniquet", flat[request_index.not_nil! + 1].split(/\s+/, 2)[1].strip, label
+          assert_equal "Tourniquet (PRD-1)", flat[request_index.not_nil! + 1].split(/\s+/, 2)[1].strip, label
           assert_equal "MEGA (Тип: Стандарт)", flat[request_index.not_nil! + 2].split(/\s+/, 2)[1].strip, label
           assert_equal "Тип: Стандарт", flat[request_index.not_nil! + 3].split(/\s+/, 2)[1].strip, label
           assert_equal 2, request_index, label if args[0] == "fulfillment-requests"
@@ -142,7 +196,7 @@ class CLICommandsDetailParityTest < Minitest::Test
             "  id          10",
             "  created_at  2026-11-30T10:00:00Z",
             "  request     1",
-            "  product     Tourniquet",
+            "  product     Tourniquet (PRD-1)",
             "  variant     MEGA (Тип: Стандарт)",
             "  options     Тип: Стандарт",
           ], section_lines(output, "fulfillment_request"), label
@@ -176,7 +230,7 @@ class CLICommandsDetailParityTest < Minitest::Test
                             "id          10",
                             "state       cancelled",
                             "request     1",
-                            "product     Tourniquet",
+                            "product     Tourniquet (PRD-1)",
                             "variant     MEGA (Тип: Стандарт)",
                             "options     Тип: Стандарт",
                             "reserved    1",
@@ -190,7 +244,7 @@ class CLICommandsDetailParityTest < Minitest::Test
                             "id             11",
                             "state          application",
                             "request        1",
-                            "product        Tourniquet",
+                            "product        Tourniquet (PRD-1)",
                             "variant        MEGA (Тип: Стандарт)",
                             "options        Тип: Стандарт",
                             "reserved       5",
@@ -202,7 +256,7 @@ class CLICommandsDetailParityTest < Minitest::Test
                             "id             10",
                             "state          approved",
                             "request        1",
-                            "product        Tourniquet",
+                            "product        Tourniquet (PRD-1)",
                             "variant        MEGA (Тип: Стандарт)",
                             "options        Тип: Стандарт",
                             args.includes?("update") ? "reserved       5" : "reserved       4",
@@ -236,7 +290,7 @@ class CLICommandsDetailParityTest < Minitest::Test
         "id               20",
         "code             DA261223150735449",
         "request          1",
-        "product          Tourniquet",
+        "product          Tourniquet (PRD-1)",
         "variant          MEGA (Тип: Стандарт)",
         "options          Тип: Стандарт",
         "quantity_sent    2",
@@ -248,7 +302,7 @@ class CLICommandsDetailParityTest < Minitest::Test
         "  id          10",
         "  created_at  2026-11-30T10:00:00Z",
         "  request     1",
-        "  product     Tourniquet",
+        "  product     Tourniquet (PRD-1)",
         "  variant     MEGA (Тип: Стандарт)",
         "  options     Тип: Стандарт",
       ], section_lines(output, "fulfillment_request")
@@ -262,7 +316,7 @@ class CLICommandsDetailParityTest < Minitest::Test
       assert_equal 0, code
       assert_empty error
       assert_includes output, "#{KEY}id#{RESET}          #{ACCENT}1#{RESET}"
-      assert_includes output, "#{KEY}product#{RESET}     #{ACCENT}Tourniquet#{RESET}\n"
+      assert_includes output, "#{KEY}product#{RESET}     #{ACCENT}Tourniquet (PRD-1)#{RESET}\n"
       assert_includes output, "#{KEY}variant#{RESET}     MEGA (Тип: Стандарт)\n"
       assert_includes output, "#{KEY}options#{RESET}     Тип: Стандарт\n"
       assert_includes output, "#{KEY}created_at#{RESET}  #{DIM}2026-11-30T10:00:00Z#{RESET}"
@@ -281,7 +335,7 @@ class CLICommandsDetailParityTest < Minitest::Test
       assert_empty error
       assert_includes output, "#{KEY}id#{RESET}             #{ACCENT}10#{RESET}"
       assert_includes output, "#{KEY}request#{RESET}        #{ACCENT}1#{RESET}"
-      assert_includes output, "#{KEY}product#{RESET}        #{ACCENT}Tourniquet#{RESET}"
+      assert_includes output, "#{KEY}product#{RESET}        #{ACCENT}Tourniquet (PRD-1)#{RESET}"
       assert_includes output, "#{KEY}variant#{RESET}        MEGA (Тип: Стандарт)"
       assert_includes output, "#{KEY}options#{RESET}        Тип: Стандарт"
       assert_includes output, "#{KEY}created_at#{RESET}     #{DIM}2026-11-30T10:00:00Z#{RESET}"
@@ -300,7 +354,7 @@ class CLICommandsDetailParityTest < Minitest::Test
       assert_empty error
       assert_includes output, "#{KEY}id#{RESET}               #{ACCENT}20#{RESET}"
       assert_includes output, "#{KEY}request#{RESET}          #{ACCENT}1#{RESET}"
-      assert_includes output, "#{KEY}product#{RESET}          #{ACCENT}Tourniquet#{RESET}"
+      assert_includes output, "#{KEY}product#{RESET}          #{ACCENT}Tourniquet (PRD-1)#{RESET}"
       assert_includes output, "#{KEY}variant#{RESET}          MEGA (Тип: Стандарт)"
       assert_includes output, "#{KEY}options#{RESET}          Тип: Стандарт"
       assert_includes output, "#{KEY}created_at#{RESET}       #{DIM}2026-11-30T12:00:00Z#{RESET}"
@@ -308,7 +362,7 @@ class CLICommandsDetailParityTest < Minitest::Test
       assert_includes output, "  #{KEY}id#{RESET}          #{ACCENT}10#{RESET}"
       assert_includes output, "  #{KEY}created_at#{RESET}  #{DIM}2026-11-30T10:00:00Z#{RESET}"
       assert_includes output, "  #{KEY}request#{RESET}     #{ACCENT}1#{RESET}"
-      assert_includes output, "  #{KEY}product#{RESET}     #{ACCENT}Tourniquet#{RESET}"
+      assert_includes output, "  #{KEY}product#{RESET}     #{ACCENT}Tourniquet (PRD-1)#{RESET}"
       assert_includes output, "  #{KEY}variant#{RESET}     MEGA (Тип: Стандарт)"
       assert_includes output, "  #{KEY}options#{RESET}     Тип: Стандарт"
       refute_includes output, "#{BOLD}request#{RESET}"
@@ -335,11 +389,11 @@ class CLICommandsDetailParityTest < Minitest::Test
         assert parsed.as_h.keys.index("request").not_nil! < parsed.as_h.keys.index("fulfillment_request").not_nil!,
           "request details should sit at the original request position:\n#{output}"
         assert_equal "1", parsed["request"].as_s, args.join(" ")
-        assert_equal "Tourniquet", parsed["product"].as_s, args.join(" ")
+        assert_equal "Tourniquet (PRD-1)", parsed["product"].as_s, args.join(" ")
         assert_equal "MEGA (Тип: Стандарт)", parsed["variant"].as_s, args.join(" ")
         assert_equal "Тип: Стандарт", parsed["options"].as_s, args.join(" ")
         assert_equal(
-          %({"id":10,"created_at":"2026-11-30T10:00:00Z","request":"1","product":"Tourniquet","variant":"MEGA (Тип: Стандарт)","options":"Тип: Стандарт"}),
+          %({"id":10,"created_at":"2026-11-30T10:00:00Z","request":"1","product":"Tourniquet (PRD-1)","variant":"MEGA (Тип: Стандарт)","options":"Тип: Стандарт"}),
           parsed["fulfillment_request"].as_s,
           args.join(" "),
         )
@@ -359,11 +413,11 @@ class CLICommandsDetailParityTest < Minitest::Test
           headings.select { |key| %w[request product variant options].includes?(key) }, args.join(" ")
         assert headings.index("request").not_nil! < headings.index("fulfillment_request").not_nil!, args.join(" ")
         assert_equal "1", cells[headings.index("request").not_nil!], args.join(" ")
-        assert_equal "Tourniquet", cells[headings.index("product").not_nil!], args.join(" ")
+        assert_equal "Tourniquet (PRD-1)", cells[headings.index("product").not_nil!], args.join(" ")
         assert_equal "MEGA (Тип: Стандарт)", cells[headings.index("variant").not_nil!], args.join(" ")
         assert_equal "Тип: Стандарт", cells[headings.index("options").not_nil!], args.join(" ")
         assert_equal(
-          %({"id":10,"created_at":"2026-11-30T10:00:00Z","request":"1","product":"Tourniquet","variant":"MEGA (Тип: Стандарт)","options":"Тип: Стандарт"}),
+          %({"id":10,"created_at":"2026-11-30T10:00:00Z","request":"1","product":"Tourniquet (PRD-1)","variant":"MEGA (Тип: Стандарт)","options":"Тип: Стандарт"}),
           cells[headings.index("fulfillment_request").not_nil!],
           args.join(" "),
         )
@@ -395,7 +449,7 @@ class CLICommandsDetailParityTest < Minitest::Test
       ], report.as_h.keys
       assert_equal 20, report["id"].as_i
       assert_equal "1", report["request"].as_s
-      assert_equal "Tourniquet", report["product"].as_s
+      assert_equal "Tourniquet (PRD-1)", report["product"].as_s
       assert_equal "MEGA (Тип: Стандарт)", report["variant"].as_s
       assert_equal "Тип: Стандарт", report["options"].as_s
       assert_equal "DA261223150735449", report["code"].as_s
@@ -419,7 +473,7 @@ class CLICommandsDetailParityTest < Minitest::Test
       headline = markdown_cells(lines[0])
       row = markdown_cells(lines[2])
       summary = row[headline.index("fulfillment_reports").not_nil!]
-      assert_includes summary, "Tourniquet"
+      assert_includes summary, "Tourniquet (PRD-1)"
       assert_includes summary, "MEGA (Тип: Стандарт)"
       assert_includes summary, "Тип: Стандарт"
       refute_includes summary, "{"
@@ -429,7 +483,7 @@ class CLICommandsDetailParityTest < Minitest::Test
       assert_equal %w[
         id request product variant options code quantity_sent ttn shipping_method created_at
       ], markdown_cells(table_lines[0])
-      assert_equal "Tourniquet", markdown_cells(table_lines[2])[2]
+      assert_equal "Tourniquet (PRD-1)", markdown_cells(table_lines[2])[2]
       assert_equal "MEGA (Тип: Стандарт)", markdown_cells(table_lines[2])[3]
       assert_equal "Тип: Стандарт", markdown_cells(table_lines[2])[4]
 
@@ -533,7 +587,7 @@ class CLICommandsDetailParityTest < Minitest::Test
       assert_equal [
         "id             22",
         "request        1",
-        "product        Tourniquet",
+        "product        Tourniquet (PRD-1)",
         "variant        MEGA (Тип: Стандарт)",
         "options        Тип: Стандарт",
         "quantity_sent  3",
@@ -546,7 +600,7 @@ class CLICommandsDetailParityTest < Minitest::Test
         "  id          10",
         "  created_at  2026-11-30T10:00:00Z",
         "  request     1",
-        "  product     Tourniquet",
+        "  product     Tourniquet (PRD-1)",
         "  variant     MEGA (Тип: Стандарт)",
         "  options     Тип: Стандарт",
       ], section_lines(output, "fulfillment_request").not_nil![0, 6]
@@ -577,7 +631,7 @@ class CLICommandsDetailParityTest < Minitest::Test
       assert_equal 10, curated["id"].as_i
       assert_equal "2026-11-30T10:00:00Z", curated["created_at"].as_s
       assert_equal "1", curated["request"].as_s
-      assert_equal "Tourniquet", curated["product"].as_s
+      assert_equal "Tourniquet (PRD-1)", curated["product"].as_s
       assert_equal "MEGA (Тип: Стандарт)", curated["variant"].as_s
       assert_equal "Тип: Стандарт", curated["options"].as_s
       refute_includes parsed["fulfillment_request"].as_s, "internal_note"
@@ -721,7 +775,7 @@ class CLICommandsDetailParityTest < Minitest::Test
       assert_equal [
         "id             26",
         "request        1",
-        "product        Tourniquet",
+        "product        Tourniquet (PRD-7)",
         "variant        MEGA (Тип: Стандарт)",
         "options        Тип: Стандарт",
         "quantity_sent  2",
@@ -731,11 +785,11 @@ class CLICommandsDetailParityTest < Minitest::Test
         "  id          10",
         "  created_at  2026-11-30T10:00:00Z",
         "  request     1",
-        "  product     Tourniquet",
+        "  product     Tourniquet (PRD-7)",
         "  variant     MEGA (Тип: Стандарт)",
         "  options     Тип: Стандарт",
       ], section_lines(output, "fulfillment_request")
-      refute_includes output, "PRD-7"
+      assert_includes output, "Tourniquet (PRD-7)"
       refute server.calls.any? { |call| call.path == "/api/requests/1" }
 
       code, output, error = run_cli(["fulfillment-reports", "get", "26", "--format=json"], api_env(server))
@@ -744,14 +798,14 @@ class CLICommandsDetailParityTest < Minitest::Test
       assert_empty error
       parsed = JSON.parse(output)
       assert_equal "1", parsed["request"].as_s
-      assert_equal "Tourniquet", parsed["product"].as_s
+      assert_equal "Tourniquet (PRD-7)", parsed["product"].as_s
       assert_equal "MEGA (Тип: Стандарт)", parsed["variant"].as_s
       assert_equal "Тип: Стандарт", parsed["options"].as_s
       assert_equal(
-        %({"id":10,"created_at":"2026-11-30T10:00:00Z","request":"1","product":"Tourniquet","variant":"MEGA (Тип: Стандарт)","options":"Тип: Стандарт"}),
+        %({"id":10,"created_at":"2026-11-30T10:00:00Z","request":"1","product":"Tourniquet (PRD-7)","variant":"MEGA (Тип: Стандарт)","options":"Тип: Стандарт"}),
         parsed["fulfillment_request"].as_s,
       )
-      refute_includes output, "PRD-7"
+      assert_includes output, "Tourniquet (PRD-7)"
       refute server.calls.any? { |call| call.path == "/api/requests/1" }
     end
   end
@@ -775,7 +829,7 @@ class CLICommandsDetailParityTest < Minitest::Test
       assert_equal [
         "id             27",
         "request        1",
-        "product        Tourniquet",
+        "product        Tourniquet (PRD-1)",
         "variant        MEGA (Тип: Стандарт)",
         "options        Тип: Стандарт",
         "quantity_sent  2",
@@ -785,7 +839,7 @@ class CLICommandsDetailParityTest < Minitest::Test
         "  id          10",
         "  created_at  2025-11-30T05:20:00Z",
         "  request     1",
-        "  product     Tourniquet",
+        "  product     Tourniquet (PRD-1)",
         "  variant     MEGA (Тип: Стандарт)",
         "  options     Тип: Стандарт",
       ], section_lines(output, "fulfillment_request")
@@ -797,10 +851,228 @@ class CLICommandsDetailParityTest < Minitest::Test
       assert_empty error
       parsed = JSON.parse(output)
       assert_equal(
-        %({"id":10,"created_at":"2025-11-30T05:20:00Z","request":"1","product":"Tourniquet","variant":"MEGA (Тип: Стандарт)","options":"Тип: Стандарт"}),
+        %({"id":10,"created_at":"2025-11-30T05:20:00Z","request":"1","product":"Tourniquet (PRD-1)","variant":"MEGA (Тип: Стандарт)","options":"Тип: Стандарт"}),
         parsed["fulfillment_request"].as_s,
       )
       refute_includes output, "1764480000"
+    end
+  end
+
+  def test_product_name_and_code_are_consistent_in_every_detail_command
+    [
+      ["requests", "get", "1"],
+      ["fulfillment-requests", "get", "10"],
+      ["fulfillment-requests", "create", "--request-id=1", "--reserved=5"],
+      ["fulfillment-requests", "update", "10", "--reserved=5"],
+      ["fulfillment-requests", "cancel", "10"],
+      ["fulfillment-requests", "archive", "10"],
+      ["fulfillment-requests", "unarchive", "10"],
+      ["fulfillment-reports", "get", "20"],
+      ["fulfillment-reports", "create", "--fulfillment-request-id=10", "--quantity=1"],
+      ["fulfillment-reports", "update", "20", "--quantity=5"],
+    ].each do |args|
+      assert_product_label_in_all_formats(args, "Tourniquet (PRD-1)")
+    end
+  end
+
+  def test_product_key_is_accent_styled_and_nested_sections_keep_the_code
+    with_server do |server|
+      code, output, error = run_cli(["fulfillment-reports", "get", "20", "--color"], api_env(server))
+      assert_equal 0, code
+      assert_empty error
+      assert output.lines.any? { |line| line.includes?("#{KEY}product#{RESET}          #{ACCENT}Tourniquet (PRD-1)#{RESET}") }, output
+      assert_includes output, "  #{KEY}product#{RESET}     #{ACCENT}Tourniquet (PRD-1)#{RESET}"
+    end
+
+    with_server do |server|
+      code, output, error = run_cli(["fulfillment-requests", "get", "10", "--color"], api_env(server))
+      assert_equal 0, code
+      assert_empty error
+      assert output.lines.any? { |line| line.includes?("#{KEY}product#{RESET}        #{ACCENT}Tourniquet (PRD-1)#{RESET}") }, output
+      plain = output.gsub(/\e\[[0-9;]*m/, "")
+      assert_equal [
+        "  - code             DA261223150735449",
+        "    ttn              20450000000000",
+        "    quantity_sent    2",
+        "    shipping_method  np",
+        "    created_at       2026-11-30T12:00:00Z",
+      ], section_lines(plain, "fulfillment_reports", 0).not_nil!.map(&.chomp)
+      assert_includes output, "  - #{KEY}code#{RESET}             DA261223150735449"
+      assert_includes output, "    #{KEY}ttn#{RESET}              #{ACCENT}20450000000000#{RESET}"
+    end
+  end
+
+  def test_code_only_request_product_fallback_with_unresolvable_request
+    with_server do |server|
+      server.path_failures["/api/requests/909"] = {
+        HTTP::Status::NOT_FOUND,
+        %({"success":false,"error":{"code":"not_found","message":"unknown record"}}),
+      }
+      server.fulfillment_report_records.clear
+      server.fulfillment_report_records << JSON.parse(<<-JSON)
+        {
+          "id": 830,
+          "request": {"id": 909},
+          "request_product": {"code": "PRD-9"},
+          "quantity_sent": 1,
+          "created_at": "2026-11-30T12:00:00Z"
+        }
+        JSON
+
+      code, output, error = run_cli(["fulfillment-reports", "get", "830", "--no-color"], api_env(server))
+      assert_equal 0, code
+      assert_empty error
+      assert_equal "PRD-9", flat_lines(output).find(&.starts_with?("product ")).not_nil!.split(/\s+/, 2)[1].strip
+
+      code, output, error = run_cli(["fulfillment-reports", "get", "830", "--color"], api_env(server))
+      assert_equal 0, code
+      assert_empty error
+      assert output.lines.any? { |line| line.includes?("#{KEY}product#{RESET}") && line.includes?("#{ACCENT}PRD-9#{RESET}") }, output
+
+      code, output, error = run_cli(["fulfillment-reports", "get", "830", "--format=json"], api_env(server))
+      assert_equal 0, code
+      assert_empty error
+      assert_equal "PRD-9", JSON.parse(output)["product"].as_s
+
+      code, output, error = run_cli(["fulfillment-reports", "get", "830", "--format=markdown"], api_env(server))
+      assert_equal 0, code
+      assert_empty error
+      headings = markdown_cells(output.lines.first)
+      cells = markdown_cells(output.lines[2])
+      assert_equal "PRD-9", cells[headings.index("product").not_nil!]
+    end
+  end
+
+  def test_code_only_embedded_product_wins_without_fetching_the_request
+    with_server do |server|
+      server.fulfillment_report_records.clear
+      server.fulfillment_report_records << JSON.parse(<<-JSON)
+        {
+          "id": 831,
+          "request": {"id": 1, "product": {"code": "PRD-8"}},
+          "quantity_sent": 1,
+          "created_at": "2026-11-30T12:00:00Z"
+        }
+        JSON
+
+      code, output, error = run_cli(["fulfillment-reports", "get", "831", "--no-color"], api_env(server))
+      assert_equal 0, code
+      assert_empty error
+      assert_equal "PRD-8", flat_lines(output).find(&.starts_with?("product ")).not_nil!.split(/\s+/, 2)[1].strip
+      refute_includes output, "PRD-1"
+      refute_includes output, "Tourniquet"
+      refute server.calls.any? { |call| call.path == "/api/requests/1" }
+
+      code, output, error = run_cli(["fulfillment-reports", "get", "831", "--format=json"], api_env(server))
+      assert_equal 0, code
+      assert_empty error
+      assert_equal "PRD-8", JSON.parse(output)["product"].as_s
+      refute server.calls.any? { |call| call.path == "/api/requests/1" }
+    end
+  end
+
+  def test_detail_views_fall_back_to_name_only_when_code_is_missing_or_non_scalar
+    [
+      %({"name_uk": "Patch"}),
+      %({"name_uk": "Tourniquet", "code": "   "}),
+      %({"name_uk": "Patch", "code": {"value": "PRD-9"}}),
+    ].each_with_index do |product, index|
+      label = index == 1 ? "Tourniquet" : "Patch"
+      with_server do |server|
+        seed_product_for_views(server, product)
+
+        view_cases.each do |args|
+          code, output, error = run_cli(args + ["--no-color"], api_env(server))
+          assert_equal 0, code, args.join(" ")
+          assert_empty error, args.join(" ")
+          assert_no_request_product_headings(output, args.join(" "))
+          assert_equal label, flat_lines(output).find(&.starts_with?("product ")).not_nil!.split(/\s+/, 2)[1].strip, args.join(" ")
+          refute_includes output, "PRD-9", args.join(" ")
+          refute_includes output, "name_uk", args.join(" ")
+
+          code, output, error = run_cli(args + ["--color"], api_env(server))
+          assert_equal 0, code, args.join(" ")
+          assert_empty error, args.join(" ")
+          assert output.lines.any? { |line| line.includes?("#{KEY}product#{RESET}") && line.includes?("#{ACCENT}#{label}#{RESET}") }, args.join(" ")
+
+          code, output, error = run_cli(args + ["--format=json"], api_env(server))
+          assert_equal 0, code, args.join(" ")
+          assert_empty error, args.join(" ")
+          assert_equal label, JSON.parse(output)["product"].as_s, args.join(" ")
+
+          code, output, error = run_cli(args + ["--format=markdown"], api_env(server))
+          assert_equal 0, code, args.join(" ")
+          assert_empty error, args.join(" ")
+          headings = markdown_cells(output.lines.first)
+          cells = markdown_cells(output.lines[2])
+          assert_equal label, cells[headings.index("product").not_nil!], args.join(" ")
+        end
+      end
+    end
+  end
+
+  def test_detail_views_show_code_only_when_name_is_missing_or_non_scalar
+    [
+      { %({"code": "PRD-9"}), "PRD-9" },
+      { %({"name_uk": "", "name": "  ", "code": 9}), "9" },
+      { %({"name_uk": {"x": 1}, "code": "PRD-8"}), "PRD-8" },
+    ].each do |product, label|
+      with_server do |server|
+        seed_product_for_views(server, product)
+
+        view_cases.each do |args|
+          code, output, error = run_cli(args + ["--no-color"], api_env(server))
+          assert_equal 0, code, args.join(" ")
+          assert_empty error, args.join(" ")
+          assert_equal label, flat_lines(output).find(&.starts_with?("product ")).not_nil!.split(/\s+/, 2)[1].strip, args.join(" ")
+          refute_includes output, "name_uk", args.join(" ")
+
+          code, output, error = run_cli(args + ["--color"], api_env(server))
+          assert_equal 0, code, args.join(" ")
+          assert_empty error, args.join(" ")
+          assert output.lines.any? { |line| line.includes?("#{KEY}product#{RESET}") && line.includes?("#{ACCENT}#{label}#{RESET}") }, args.join(" ")
+
+          code, output, error = run_cli(args + ["--format=json"], api_env(server))
+          assert_equal 0, code, args.join(" ")
+          assert_empty error, args.join(" ")
+          assert_equal label, JSON.parse(output)["product"].as_s, args.join(" ")
+
+          code, output, error = run_cli(args + ["--format=markdown"], api_env(server))
+          assert_equal 0, code, args.join(" ")
+          assert_empty error, args.join(" ")
+          headings = markdown_cells(output.lines.first)
+          cells = markdown_cells(output.lines[2])
+          assert_equal label, cells[headings.index("product").not_nil!], args.join(" ")
+        end
+      end
+    end
+  end
+
+  def test_detail_views_omit_product_when_name_and_code_are_unusable
+    [
+      %({}),
+      %({"name_uk": "", "name": " ", "code": ""}),
+      %({"name_uk": {"x": 1}, "code": ["PRD-1"]}),
+    ].each do |product|
+      with_server do |server|
+        seed_product_for_views(server, product)
+
+        view_cases.each do |args|
+          code, output, error = run_cli(args + ["--no-color"], api_env(server))
+          assert_equal 0, code, args.join(" ")
+          assert_empty error, args.join(" ")
+          assert_no_request_product_headings(output, args.join(" "))
+          refute flat_lines(output).any?(&.starts_with?("product ")), args.join(" ")
+          refute_includes output, "PRD-1", args.join(" ")
+          refute_includes output, "name_uk", args.join(" ")
+          refute_includes output, "{\"", args.join(" ")
+
+          code, output, error = run_cli(args + ["--format=json"], api_env(server))
+          assert_equal 0, code, args.join(" ")
+          assert_empty error, args.join(" ")
+          assert_nil JSON.parse(output)["product"]?, "#{args.join(" ")}: #{output}"
+        end
+      end
     end
   end
 end

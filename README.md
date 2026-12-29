@@ -378,9 +378,10 @@ suffix (`Дніпропетровська`), comma separated. Names are matched
 case-insensitively, trimmed and sent in their canonical full spelling; an
 unknown or empty name is a usage error.
 
-`requests get` prints the product name, variant, variant options and pressman
-images as flat `product`, `variant`, `options` and `pressman_images` lines, and
-groups selected text output into `description` (the request
+`requests get` prints the localized product name with its API product code in
+parentheses (such as `Tourniquet (PRD-1)`), variant, variant options and
+pressman images as flat `product`, `variant`, `options` and `pressman_images`
+lines, and groups selected text output into `description` (the request
 `description_uk`, else `description_en`, stripped of HTML and common entities
 in text; legacy `description` is ignored), `instructions` (the product
 pressman instruction files and audio links), `curator` (the contact entries
@@ -407,8 +408,9 @@ usable curator data. JSON and markdown keep the structured fields, including
 as `highlighted`, `request_key`, `plastic_return`, `address_id`,
 `description`, `color` and `address`.
 `fulfillment-requests get` prints a concise summary of the fulfillment request
-with flat `request`, `product`, `variant` and `options` lines, quantities and
-timestamps, without dumping the nested request JSON. It adds
+with flat `request`, `product` (name with its product code in parentheses),
+`variant` and `options` lines, quantities and timestamps, without dumping the
+nested request JSON. It adds
 the same `description`, `instructions`, `print_specs`, `curator`,
 `fulfillment_reports` section and a `quality_check` field line from the nested
 request. The `quality_check` field prints `passed` or `not passed` when
@@ -498,10 +500,11 @@ deletes one quality check attachment and prints its id. Both commands need the
 `fulfillment-reports get` prints the scalar fields as a table, with nested
 resources as sections in text; JSON and markdown keep the curated fields. The
 related request is resolved once per run like the other request detail views,
-showing flat `request`, `product`, `variant` and `options` lines and curating
-the nested `fulfillment_request` section and related `fulfillment_reports` in
-fulfillment-request views the same way, instead of raw request or
-request-product payloads. `drarctl help details` describes the shared shape.
+showing flat `request`, `product` (name with its product code in parentheses),
+`variant` and `options` lines and curating the nested `fulfillment_request`
+section and related `fulfillment_reports` in fulfillment-request views the same
+way, instead of raw request or request-product payloads. `drarctl help details`
+describes the shared shape.
 `fulfillment-reports create` adds a fulfillment report to a fulfillment request.
 It takes `--fulfillment-request-id=ID` and `--quantity=N` (1 to 100000), plus
 optional `--comment=TEXT` (max 2000 characters). It validates the flags before
@@ -651,7 +654,7 @@ id          1
 type        print
 state       confirmed
 quantity    10
-product     Tourniquet
+product     Tourniquet (PRD-1)
 variant     MEGA (Тип: Стандарт)
 options     Тип: Стандарт
 created_at  2026-11-30T10:00:00Z
@@ -675,7 +678,7 @@ drarctl fulfillment-requests create --request-id=1 --reserved=5 --printer=7
 id          11
 state       application
 request     1
-product     Tourniquet
+product     Tourniquet (PRD-1)
 variant     MEGA (Тип: Стандарт)
 options     Тип: Стандарт
 reserved    5
@@ -696,7 +699,7 @@ drarctl fulfillment-requests update 11 --reserved=5 --printed=2
 id          11
 state       application
 request     1
-product     Tourniquet
+product     Tourniquet (PRD-1)
 variant     MEGA (Тип: Стандарт)
 options     Тип: Стандарт
 reserved    5
@@ -748,14 +751,14 @@ ttn_status                   untracked
 shipping_method              np
 fulfillment_request_comment  Looks good
 request                      1
-product                      Tourniquet
+product                      Tourniquet (PRD-1)
 variant                      MEGA (Тип: Стандарт)
 options                      Тип: Стандарт
 created_at                   2026-12-23T11:27:34Z
 fulfillment_request
   id          11
   request     1
-  product     Tourniquet
+  product     Tourniquet (PRD-1)
   variant     MEGA (Тип: Стандарт)
   options     Тип: Стандарт
 ...
@@ -775,13 +778,13 @@ ttn                          20450000000001
 ttn_status                   untracked
 shipping_method              np
 request                      1
-product                      Tourniquet
+product                      Tourniquet (PRD-1)
 variant                      MEGA (Тип: Стандарт)
 options                      Тип: Стандарт
 fulfillment_request
   id          11
   request     1
-  product     Tourniquet
+  product     Tourniquet (PRD-1)
   variant     MEGA (Тип: Стандарт)
   options     Тип: Стандарт
 ...
@@ -819,7 +822,7 @@ drarctl fulfillment-requests create --request-id=2 --reserved=1
 id          12
 state       application
 request     2
-product     Patch
+product     Patch (PRD-2)
 reserved    1
 printed     0
 shipped     0

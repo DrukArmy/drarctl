@@ -617,7 +617,7 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
         id             10
         state          approved
         request        1
-        product        Tourniquet
+        product        Tourniquet (PRD-1)
         variant        MEGA (Тип: Стандарт)
         options        Тип: Стандарт
         reserved       4
@@ -682,7 +682,7 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
       assert_empty error
       assert_includes output, "\e[1;34mid\e[0m             \e[1;36m10\e[0m"
       assert_includes output, "\e[1;34mrequest\e[0m        \e[1;36m1\e[0m"
-      assert_includes output, "\e[1;34mproduct\e[0m        \e[1;36mTourniquet\e[0m"
+      assert_includes output, "\e[1;34mproduct\e[0m        \e[1;36mTourniquet (PRD-1)\e[0m"
       assert_includes output, "\e[1;34mvariant\e[0m        MEGA (Тип: Стандарт)"
       assert_includes output, "\e[1;34moptions\e[0m        Тип: Стандарт"
       refute_includes output, "\e[1mrequest\e[0m\n"
@@ -718,7 +718,7 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
       assert_empty error
       refute_includes output, "\e["
       assert_includes output, "request        1"
-      assert_includes output, "product        Tourniquet"
+      assert_includes output, "product        Tourniquet (PRD-1)"
       assert_includes output, "variant        MEGA (Тип: Стандарт)"
       assert_includes output, "options        Тип: Стандарт"
       refute output.lines.any? { |line| line.rstrip == "request" }
@@ -758,7 +758,7 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
         "id"                   => "10",
         "state"                => "approved",
         "request"              => "1",
-        "product"              => "Tourniquet",
+        "product"              => "Tourniquet (PRD-1)",
         "variant"              => "MEGA (Тип: Стандарт)",
         "options"              => "Тип: Стандарт",
         "reserved"             => "4",
@@ -789,7 +789,7 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
       ], report.as_h.keys
       assert_equal 20, report["id"].as_i
       assert_equal "1", report["request"].as_s
-      assert_equal "Tourniquet", report["product"].as_s
+      assert_equal "Tourniquet (PRD-1)", report["product"].as_s
       assert_equal "MEGA (Тип: Стандарт)", report["variant"].as_s
       assert_equal "Тип: Стандарт", report["options"].as_s
       assert_equal "20450000000000", report["ttn"].as_s
@@ -819,7 +819,7 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
       assert_equal "10", fields["id"]
       assert_equal "approved", fields["state"]
       assert_equal "1", fields["request"]
-      assert_equal "Tourniquet", fields["product"]
+      assert_equal "Tourniquet (PRD-1)", fields["product"]
       assert_equal "MEGA (Тип: Стандарт)", fields["variant"]
       assert_equal "Тип: Стандарт", fields["options"]
       assert_equal "4", fields["reserved"]
@@ -833,7 +833,7 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
       refute_includes summary, "["
       refute_includes summary, %("id":)
       assert_includes summary, "20"
-      assert_includes summary, "Tourniquet"
+      assert_includes summary, "Tourniquet (PRD-1)"
       assert_includes summary, "MEGA (Тип: Стандарт)"
       assert_includes summary, "Тип: Стандарт"
       assert_includes summary, "20450000000000"
@@ -847,7 +847,7 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
       assert_equal %w[
         id request product variant options code quantity_sent ttn shipping_method created_at
       ], report_headings
-      assert_equal "Tourniquet", markdown_table_cells(table_lines[2])[2]
+      assert_equal "Tourniquet (PRD-1)", markdown_table_cells(table_lines[2])[2]
       assert_equal "MEGA (Тип: Стандарт)", markdown_table_cells(table_lines[2])[3]
       assert_equal "Тип: Стандарт", markdown_table_cells(table_lines[2])[4]
       assert_equal 3, table_lines.size
@@ -3947,7 +3947,7 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
       assert_equal "10", parsed["id"].as_s
       assert_equal "approved", parsed["state"].as_s
       assert_equal "1", parsed["request"].as_s
-      assert_equal "Tourniquet", parsed["product"].as_s
+      assert_equal "Tourniquet (PRD-1)", parsed["product"].as_s
       assert_equal "MEGA (Тип: Стандарт)", parsed["variant"].as_s
       assert_equal "Тип: Стандарт", parsed["options"].as_s
       assert_equal "6", parsed["reserved"].as_s
@@ -4798,7 +4798,7 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
         id             11
         state          application
         request        1
-        product        Tourniquet
+        product        Tourniquet (PRD-1)
         variant        MEGA (Тип: Стандарт)
         options        Тип: Стандарт
         reserved       5
@@ -4858,7 +4858,7 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
       assert_equal "11", parsed["id"].as_s
       assert_equal "application", parsed["state"].as_s
       assert_equal "1", parsed["request"].as_s
-      assert_equal "Tourniquet", parsed["product"].as_s
+      assert_equal "Tourniquet (PRD-1)", parsed["product"].as_s
       assert_equal "5", parsed["reserved"].as_s
       assert_equal "0", parsed["printed"].as_s
       assert_equal "0", parsed["shipped"].as_s
@@ -4892,7 +4892,7 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
       assert_equal "11", fields["id"]
       assert_equal "application", fields["state"]
       assert_equal "1", fields["request"]
-      assert_equal "Tourniquet", fields["product"]
+      assert_equal "Tourniquet (PRD-1)", fields["product"]
       assert_equal "MEGA (Тип: Стандарт)", fields["variant"]
       assert_equal "Тип: Стандарт", fields["options"]
       assert_equal "5", fields["reserved"]
@@ -5215,6 +5215,7 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
   def test_cancel_prints_the_concise_confirmation_in_text
     with_server do |server|
       seed_cancelable_fulfillment_request(server)
+      server.fulfillment_request_records.first.as_h["request"].as_h["product"].as_h["code"] = JSON::Any.new("PRD-1")
       before_updated_at = server.fulfillment_request_records.first["updated_at"].as_s
       code, output, error = run_cli(["fulfillment-requests", "cancel", "10"], api_env(server))
 
@@ -5242,7 +5243,7 @@ class CLICommandsFulfillmentRequestsTest < Minitest::Test
       assert_empty get_error
       assert_includes get_output, "state       cancelled"
       assert_includes get_output, "reserved    1"
-      assert_includes get_output, "Tourniquet"
+      assert_includes get_output, "Tourniquet (PRD-1)"
     end
   end
 
