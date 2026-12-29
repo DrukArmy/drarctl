@@ -406,8 +406,9 @@ usable curator data. JSON and markdown keep the structured fields, including
 as `highlighted`, `request_key`, `plastic_return`, `address_id`,
 `description`, `color` and `address`.
 `fulfillment-requests get` prints a concise summary of the fulfillment request,
-product, product variant (localized options, variant name, or SKU/slug),
-quantities and timestamps, without dumping the nested request JSON. It adds
+quantities and timestamps, then the shared `request` section (`id`) and
+`product` section (`name`, `variant`, `options`), without dumping the nested
+request JSON. It adds
 the same `description`, `instructions`, `print_specs`, `curator`,
 `fulfillment_reports` section and a `quality_check` field line from the nested
 request. The `quality_check` field prints `passed` or `not passed` when
@@ -494,8 +495,12 @@ deletes one quality check attachment and prints its id. Both commands need the
 `--fulfillment-request-id=ID` to show reports of one fulfillment request.
 `fulfillment-reports get` prints the scalar fields as a table, with nested
 resources as sections in text; JSON and markdown keep the curated fields. The
-related request is resolved like the request detail views, showing its `product`
-and `variant`/`options` instead of the raw request or request-product payloads.
+related request is resolved once per run like the other request detail views,
+showing the shared `request` and `product` sections (`name`, `variant`,
+`options`) and curating the nested `fulfillment_request` section and related
+`fulfillment_reports` in fulfillment-request views the same way, instead of raw
+request or request-product payloads.
+`drarctl help details` describes the shared section shape.
 `fulfillment-reports create` adds a fulfillment report to a fulfillment request.
 It takes `--fulfillment-request-id=ID` and `--quantity=N` (1 to 100000), plus
 optional `--comment=TEXT` (max 2000 characters). It validates the flags before
@@ -629,10 +634,11 @@ drarctl requests list
 
 ```text
 Showing 2 of 2 requests
-ID  TYPE   QUANTITY  PRODUCT     PROGRESS  DEADLINE_DATE  REGION  COUNTRY  CREATED_AT
---  -----  --------  ----------  --------  -------------  ------  -------  --------------------
-1   print        10  Tourniquet                                            2026-11-30T10:00:00Z
-2   print         5  Patch                                                 2026-11-30T11:00:00Z
+ID  TYPE   QUANTITY  PRODUCT          PROGRESS  DEADLINE_DATE  REGION  COUNTRY  CREATED_AT
+--  -----  --------  ---------------  --------  -------------  ------  -------  --------------------
+1   print        10  Tourniquet                                                 2026-11-30T10:00:00Z
+                     MEGA (Standard)
+2   print         5  Patch                                                      2026-11-30T11:00:00Z
 ```
 
 ```shell
@@ -646,7 +652,9 @@ state       confirmed
 quantity    10
 created_at  2026-11-30T10:00:00Z
 product
-  name  Tourniquet
+  name     Tourniquet
+  variant  MEGA (Тип: Стандарт)
+  options  Тип: Стандарт
 print_specs
   - name: Tourniquet
     quantity: 4
@@ -666,13 +674,17 @@ drarctl fulfillment-requests create --request-id=1 --reserved=5 --printer=7
 ```text
 id          11
 state       application
-request     1
-product     Tourniquet
 reserved    5
 printed     0
 shipped     0
 created_at  2026-12-23T11:27:34Z
 updated_at  2026-12-23T11:27:34Z
+request
+  id  1
+product
+  name     Tourniquet
+  variant  MEGA (Тип: Стандарт)
+  options  Тип: Стандарт
 ```
 
 As printing progresses, report the printed quantity and attach the quality
@@ -685,13 +697,17 @@ drarctl fulfillment-requests update 11 --reserved=5 --printed=2
 ```text
 id          11
 state       application
-request     1
-product     Tourniquet
 reserved    5
 printed     2
 shipped     0
 created_at  2026-12-23T11:27:34Z
 updated_at  2026-12-23T11:27:34Z
+request
+  id  1
+product
+  name     Tourniquet
+  variant  MEGA (Тип: Стандарт)
+  options  Тип: Стандарт
 ```
 
 ```shell
@@ -736,11 +752,18 @@ ttn_status                   untracked
 shipping_method              np
 fulfillment_request_comment  Looks good
 created_at                   2026-12-23T11:27:34Z
-product                      Tourniquet
 fulfillment_request
-  id  11
+  id          11
+  request     1
+  product     Tourniquet
+  variant     MEGA (Тип: Стандарт)
+  options     Тип: Стандарт
 request
   id  1
+product
+  name     Tourniquet
+  variant  MEGA (Тип: Стандарт)
+  options  Тип: Стандарт
 ...
 ```
 
@@ -758,7 +781,17 @@ ttn                          20450000000001
 ttn_status                   untracked
 shipping_method              np
 fulfillment_request
-  id  11
+  id          11
+  request     1
+  product     Tourniquet
+  variant     MEGA (Тип: Стандарт)
+  options     Тип: Стандарт
+request
+  id  1
+product
+  name     Tourniquet
+  variant  MEGA (Тип: Стандарт)
+  options  Тип: Стандарт
 ...
 ```
 
@@ -793,13 +826,15 @@ drarctl fulfillment-requests create --request-id=2 --reserved=1
 ```text
 id          12
 state       application
-request     2
-product     Patch
 reserved    1
 printed     0
 shipped     0
 created_at  2026-12-23T11:27:34Z
 updated_at  2026-12-23T11:27:34Z
+request
+  id  2
+product
+  name  Patch
 ```
 
 ```shell

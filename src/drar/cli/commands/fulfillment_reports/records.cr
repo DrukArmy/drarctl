@@ -15,11 +15,13 @@ module Drar
       # a sectioned view for text.
       def single(client : Client, formatter : Formatter, output : IO, json : JSON::Any) : Nil
         data = Fields.unwrap(json)
-        request = resolve_request(client, data)
+        request = RequestDetails.resolve_request(client, data)
         record = build_record(data, request)
 
         if formatter.is_a?(TextFormatter)
-          TextView.new(formatter, output).print(record, data)
+          text_record = record.dup
+          %w[request product variant options].each { |key| text_record.delete(key) }
+          TextView.new(formatter, output).print(text_record, RequestDetails.curate_report_data(data, request), request)
         else
           formatter.single output, record
         end
@@ -30,78 +32,83 @@ module Drar
       private def build_record(data : JSON::Any, request : JSON::Any?) : Record
         record = Fields.record(data)
 
-        # Replace the raw request object with its id.
-        record.delete("request")
-        record.delete("request_product")
-        record.delete("product_variant")
-        if request_id = request_id_value(data, request)
-          record["request"] = request_id
+        # Replace the raw request and product payloads with curated labels.
+        %w[request request_product product_variant product variant options].each { |key| record.delete(key) }
+        if fulfillment = data.as_h?.try { |entries| entries["fulfillment_request"]? }
+          if curated = RequestDetails.curate_fulfillment_request_object(fulfillment, request)
+            record["fulfillment_request"] = curated.to_json
+          else
+            record.delete("fulfillment_request")
+          end
         end
 
-        product_name = request.try { |item| Fields.node(item, "product") }.try { |product| Fields.product_name(product) }
-        record.delete("product")
-        record["product"] = product_name if product_name
-
-        variant_value = request.try { |item| Fields.node(item, "product_variant") }.try { |variant| Fields.variant(variant) }
-        record.delete("variant")
-        record["variant"] = variant_value if variant_value
-
-        if options_text = RequestDetails.variant_options(request)
-          record.delete("options")
-          record["options"] = options_text
+        details = Record.new
+        if id = RequestDetails.request_id(data, request)
+          details["request"] = id
         end
-
-        record
+        RequestDetails.add_detail_fields(details, request)
+        insert_details(record, data, details)
       end
 
-      private def resolve_request(client : Client, data : JSON::Any) : JSON::Any?
-        # Prefer an embedded request that already carries product/variant.
-        embedded = Fields.node(data, "request")
-        if embedded && (Fields.node(embedded, "product") || Fields.node(embedded, "product_variant"))
-          return embedded
+      # Inserts *details* before the first related reference in *data*, or at
+      # the end, so every report view keeps one field order.
+      private def insert_details(record : Record, data : JSON::Any, details : Record) : Record
+        return record if details.empty?
+
+        keys = data.as_h?.try(&.keys) || [] of String
+        anchor = %w[request fulfillment_request].min_by? { |key| keys.index(key) || Int32::MAX }
+        anchor = nil unless anchor && keys.includes?(anchor)
+
+        ordered = Record.new
+        inserted = false
+        keys.each do |name|
+          if name == anchor
+            details.each { |key, detail| ordered[key] = detail }
+            inserted = true
+          end
+          if value = record[name]?
+            ordered[name] = value
+          end
         end
-
-        # Fall back to a partial embedded request or request_id.
-        id = Fields.text_field(data, "request_id") ||
-             embedded.try { |item| Fields.text_field(item, "id") } ||
-             Fields.value(data, "request", "id")
-        return unless id
-
-        client.request(id)
-      rescue Drar::Error
-        embedded
+        details.each { |key, detail| ordered[key] = detail } unless inserted
+        record.each { |name, value| ordered[name] = value unless ordered.has_key?(name) }
+        ordered
       end
 
-      private def request_id_value(data : JSON::Any, request : JSON::Any?) : String?
-        Fields.text_field(data, "request_id") ||
-          request.try { |item| Fields.text_field(item, "id") } ||
-          Fields.value(data, "request", "id")
-      end
-
-      # The text view: the scalar fields as an aligned table, then one section
-      # per nested object or array.
+      # The text view: the scalar fields as an aligned table, then curated
+      # sections for the fulfillment request, shared request/product details,
+      # and any remaining nested objects or arrays.
       private class TextView
         def initialize(@formatter : TextFormatter, @output : IO)
           @color = @formatter.color?(@output)
         end
 
-        def print(record : Record, data : JSON::Any) : Nil
+        def print(record : Record, data : JSON::Any, request : JSON::Any?) : Nil
           scalars = Record.new
+          fulfillment_request : JSON::Any? = nil
           sections = [] of Tuple(String, JSON::Any)
           hash = data.as_h?
 
           record.each do |name, value|
             nested = hash.try { |entries| entries[name]? }
             if nested && complex?(nested)
-              sections << {name, nested}
+              if name == "fulfillment_request"
+                fulfillment_request = nested
+              else
+                sections << {name, nested}
+              end
             else
               scalars[name] = value
             end
           end
 
           @formatter.single @output, scalars
-          sections.each do |name, value|
-            SectionedView.section @output, name, value, 0, @formatter, @color
+          if value = fulfillment_request
+            SectionedView.section @output, "fulfillment_request", value, 0, @formatter, @color
+          end
+          RequestDetails.print_request_details @output, request, @color
+          sections.each do |name, nested_value|
+            SectionedView.section @output, name, nested_value, 0, @formatter, @color
           end
         end
 

@@ -43,6 +43,23 @@ module Drar
             TEXT
         },
         {
+          name:    "details",
+          summary: "How request, product and variant details are shown",
+          body:    <<-TEXT,
+            requests get, fulfillment-requests and fulfillment-reports share the
+            same product details. When a payload embeds only an id, the CLI
+            resolves the related request once and caches it for that run.
+
+            Fulfillment views print a `request` section with its id, then a
+            `product` section with `name`, `variant` (SKU with localized
+            options or name/slug) and `options` in that order. Nested
+            fulfillment requests and related fulfillment reports use the same
+            labels, without raw nested JSON. Missing or blank values are left
+            out, and empty sections are omitted. JSON and markdown keep the
+            same curated labels and values as structured fields.
+            TEXT
+        },
+        {
           name:    "completion",
           summary: "How to install shell completion",
           body:    <<-TEXT,

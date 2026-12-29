@@ -58,10 +58,11 @@ class CLICommandsRequestsTest < Minitest::Test
 
       expected = <<-TEXT
         Showing 2 of 2 requests
-        ID  TYPE   QUANTITY  PRODUCT     PROGRESS  DEADLINE_DATE  REGION  COUNTRY  CREATED_AT
-        --  -----  --------  ----------  --------  -------------  ------  -------  --------------------
-        1   print        10  Tourniquet                                            2026-11-30T10:00:00Z
-        2   print         5  Patch                                                 2026-11-30T11:00:00Z
+        ID  TYPE   QUANTITY  PRODUCT          PROGRESS  DEADLINE_DATE  REGION  COUNTRY  CREATED_AT
+        --  -----  --------  ---------------  --------  -------------  ------  -------  --------------------
+        1   print        10  Tourniquet                                                 2026-11-30T10:00:00Z
+                             MEGA (Standard)
+        2   print         5  Patch                                                      2026-11-30T11:00:00Z
         TEXT
 
       assert_equal 0, code
@@ -196,7 +197,7 @@ class CLICommandsRequestsTest < Minitest::Test
       assert_equal "1", parsed[0]["id"].as_s
       assert_equal "print", parsed[0]["type"].as_s
       assert_equal "10", parsed[0]["quantity"].as_s
-      assert_equal "Tourniquet", parsed[0]["product"].as_s
+      assert_equal "Tourniquet\nMEGA (Standard)", parsed[0]["product"].as_s
       assert_nil parsed[0]["progress"].as_s?
       assert_nil parsed[0]["deadline_date"].as_s?
       assert_nil parsed[0]["region"].as_s?
@@ -211,10 +212,10 @@ class CLICommandsRequestsTest < Minitest::Test
       code, output, _error = run_cli(["requests", "list", "--format=markdown"], api_env(server))
 
       expected = <<-MARKDOWN
-        | id  | type  | quantity | product    | progress | deadline_date | region | country | created_at           |
-        | --- | ----- | -------: | ---------- | -------- | ------------- | ------ | ------- | -------------------- |
-        | 1   | print |       10 | Tourniquet |          |               |        |         | 2026-11-30T10:00:00Z |
-        | 2   | print |        5 | Patch      |          |               |        |         | 2026-11-30T11:00:00Z |
+        | id  | type  | quantity | product                       | progress | deadline_date | region | country | created_at           |
+        | --- | ----- | -------: | ----------------------------- | -------- | ------------- | ------ | ------- | -------------------- |
+        | 1   | print |       10 | Tourniquet<br>MEGA (Standard) |          |               |        |         | 2026-11-30T10:00:00Z |
+        | 2   | print |        5 | Patch                         |          |               |        |         | 2026-11-30T11:00:00Z |
         MARKDOWN
 
       assert_equal 0, code
@@ -866,7 +867,9 @@ class CLICommandsRequestsTest < Minitest::Test
         quantity    10
         created_at  2026-11-30T10:00:00Z
         product
-          name  Tourniquet
+          name     Tourniquet
+          variant  MEGA (Тип: Стандарт)
+          options  Тип: Стандарт
         print_specs
           - name: Tourniquet
             quantity: 4

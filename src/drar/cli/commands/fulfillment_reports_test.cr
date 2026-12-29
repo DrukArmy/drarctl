@@ -319,14 +319,25 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
         ttn              20450000000000
         shipping_method  np
         created_at       2026-11-30T12:00:00Z
-        product          Tourniquet
         TEXT
 
       assert_equal 0, code
       assert_empty error
       assert_equal scalars.lines, output.lines.first(scalars.lines.size)
+      assert_equal [
+        "  id          10",
+        "  created_at  2026-11-30T10:00:00Z",
+        "  request     1",
+        "  product     Tourniquet",
+        "  variant     MEGA (Тип: Стандарт)",
+        "  options     Тип: Стандарт",
+      ], section(output, "fulfillment_request")
       assert_equal ["  id  1"], section(output, "request")
-      assert_equal ["  id  10"], section(output, "fulfillment_request")
+      assert_equal [
+        "  name     Tourniquet",
+        "  variant  MEGA (Тип: Стандарт)",
+        "  options  Тип: Стандарт",
+      ], section(output, "product")
       refute_includes output, %({"id":1})
       refute_includes output, %({"id":10})
       assert_equal ["GET /api/fulfillment_reports/20", "GET /api/requests/1"],
@@ -345,15 +356,21 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_equal 0, code
       assert_equal "20", parsed["id"].as_s
       assert_equal "DA261223150735449", parsed["code"].as_s
+      assert_equal %w[request product variant options],
+        parsed.as_h.keys.select { |key| %w[request product variant options].includes?(key) }
+      assert parsed.as_h.keys.index("request").not_nil! < parsed.as_h.keys.index("fulfillment_request").not_nil!
       assert_equal "1", parsed["request"].as_s
       assert_equal "Tourniquet", parsed["product"].as_s
-      assert_equal %({"id":10}), parsed["fulfillment_request"].as_s
+      assert_equal "MEGA (Тип: Стандарт)", parsed["variant"].as_s
+      assert_equal "Тип: Стандарт", parsed["options"].as_s
+      assert_equal(
+        %({"id":10,"created_at":"2026-11-30T10:00:00Z","request":"1","product":"Tourniquet","variant":"MEGA (Тип: Стандарт)","options":"Тип: Стандарт"}),
+        parsed["fulfillment_request"].as_s,
+      )
       assert_equal "20450000000000", parsed["ttn"].as_s
       assert_equal "np", parsed["shipping_method"].as_s
       refute parsed.as_h.has_key?("request_product")
       refute parsed.as_h.has_key?("product_variant")
-      refute parsed.as_h.has_key?("variant")
-      refute parsed.as_h.has_key?("options")
     end
   end
 
@@ -370,16 +387,27 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_equal 3, lines.size
       headings = markdown_cells(lines[0])
       cells = markdown_cells(lines[2])
-      assert_equal %w[id code request product quantity_sent ttn shipping_method created_at fulfillment_request].sort, headings.sort
+      assert_equal %w[
+        id code request product variant options fulfillment_request quantity_sent
+        ttn shipping_method created_at
+      ].sort, headings.sort
+      assert_equal %w[request product variant options],
+        headings.select { |key| %w[request product variant options].includes?(key) }
+      assert headings.index("request").not_nil! < headings.index("fulfillment_request").not_nil!
       assert_equal "20", cells[headings.index("id").not_nil!]
       assert_equal "DA261223150735449", cells[headings.index("code").not_nil!]
       assert_equal "1", cells[headings.index("request").not_nil!]
       assert_equal "Tourniquet", cells[headings.index("product").not_nil!]
+      assert_equal "MEGA (Тип: Стандарт)", cells[headings.index("variant").not_nil!]
+      assert_equal "Тип: Стандарт", cells[headings.index("options").not_nil!]
       assert_equal "2", cells[headings.index("quantity_sent").not_nil!]
       assert_equal "20450000000000", cells[headings.index("ttn").not_nil!]
       assert_equal "np", cells[headings.index("shipping_method").not_nil!]
       assert_equal "2026-11-30T12:00:00Z", cells[headings.index("created_at").not_nil!]
-      assert_equal %({"id":10}), cells[headings.index("fulfillment_request").not_nil!]
+      assert_equal(
+        %({"id":10,"created_at":"2026-11-30T10:00:00Z","request":"1","product":"Tourniquet","variant":"MEGA (Тип: Стандарт)","options":"Тип: Стандарт"}),
+        cells[headings.index("fulfillment_request").not_nil!],
+      )
       refute_includes headings, "request_product"
       refute_includes headings, "product_variant"
     end
@@ -521,7 +549,7 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_equal 0, code
       assert_empty error
 
-      titles = %w[fulfillment_request images tracking_entries tags mixed request]
+      titles = %w[fulfillment_request request product images tracking_entries tags mixed]
       titles.each do |title|
         assert_includes output.lines, title, "missing section #{title}:\n#{output}"
       end
@@ -529,19 +557,27 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_equal title_indexes.sort, title_indexes, "sections should keep curated order:\n#{output}"
       refute output.lines.any? { |line| line.rstrip == "request_product" }
       refute output.lines.any? { |line| line.rstrip == "product_variant" }
-      assert_equal "Tourniquet", flat_field(output, "product")
+      assert_equal ["  id  1"], section(output, "request")
+      assert_equal [
+        "  name     Tourniquet",
+        "  variant  MEGA (Тип: Стандарт)",
+        "  options  Тип: Стандарт",
+      ], section(output, "product")
       refute_includes output, "PRD-7"
       assert_equal 1, server.calls.count { |call| call.method == "GET" && call.path == "/api/requests/1" }
 
-      request_lines = section(output, "request")
-      assert request_lines.any?(&.matches?(/\A  id\s+1\z/))
-
       fulfillment_lines = section(output, "fulfillment_request")
-      assert fulfillment_lines.any?(&.matches?(/\A  id\s+10\z/))
-      assert fulfillment_lines.any? { |line| line.matches?(/\A  created_at\s+2026-11-30T10:00:00Z\z/) }
-      id_line = fulfillment_lines.find(&.matches?(/\A  id\s+10\z/)).not_nil!
-      created_at_line = fulfillment_lines.find(&.matches?(/\A  created_at\s+/)).not_nil!
-      assert_equal id_line.index("10"), created_at_line.index("2026-11-30T10:00:00Z")
+      [
+        "  id          10",
+        "  created_at  2026-11-30T10:00:00Z",
+        "  request     1",
+        "  product     Tourniquet",
+        "  variant     MEGA (Тип: Стандарт)",
+        "  options     Тип: Стандарт",
+      ].each do |line|
+        assert_includes fulfillment_lines, line, fulfillment_lines.join("\n")
+      end
+      assert_includes fulfillment_lines, "  quality_checks"
       refute fulfillment_lines.any?(&.matches?(/\A  internal_note(?:\s|\z)/)),
         "a nil field inside a section should be omitted:\n#{fulfillment_lines.join("\n")}"
 
@@ -606,11 +642,19 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_equal "22", parsed["id"].as_s
       assert_equal "1", parsed["request"].as_s
       assert_equal "Tourniquet", parsed["product"].as_s
-      assert parsed["fulfillment_request"].as_s.includes?(%("quality_checks":[{"id":71))
+      assert_equal "MEGA (Тип: Стандарт)", parsed["variant"].as_s
+      assert_equal "Тип: Стандарт", parsed["options"].as_s
+      curated = JSON.parse(parsed["fulfillment_request"].as_s)
+      assert_equal 10, curated["id"].as_i
+      assert_equal "1", curated["request"].as_s
+      assert_equal "Tourniquet", curated["product"].as_s
+      assert_equal "MEGA (Тип: Стандарт)", curated["variant"].as_s
+      assert_equal "Тип: Стандарт", curated["options"].as_s
+      checks = curated["quality_checks"].as_s
+      assert checks.includes?(%({"id":71,"filename":"check-one.jpg"))
+      assert checks.includes?(%({"id":72,"filename":"check-two.jpg"))
       refute parsed.as_h.has_key?("request_product")
       refute parsed.as_h.has_key?("product_variant")
-      refute parsed.as_h.has_key?("variant")
-      refute parsed.as_h.has_key?("options")
       assert_nil parsed["ttn"].raw
       assert_nil parsed["fulfillment_request_comment"].raw
 
@@ -643,6 +687,8 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       cells = markdown_cells(lines[2])
       assert_equal "1", cells[headings.index("request").not_nil!]
       assert_equal "Tourniquet", cells[headings.index("product").not_nil!]
+      assert_equal "MEGA (Тип: Стандарт)", cells[headings.index("variant").not_nil!]
+      assert_equal "Тип: Стандарт", cells[headings.index("options").not_nil!]
       assert cells[headings.index("fulfillment_request").not_nil!].starts_with?(%({"id":10))
       assert cells[headings.index("images").not_nil!].starts_with?(%({"id":31))
       assert_equal "fragile, priority", cells[headings.index("tags").not_nil!]
@@ -711,9 +757,12 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
 
       assert_equal 0, code
       assert_empty error
-      assert_equal "Tourniquet", flat_field(output, "product")
-      assert_equal "MEGA (Тип: Стандарт)", flat_field(output, "variant")
-      assert_equal "Тип: Стандарт", flat_field(output, "options")
+      assert_equal ["  id  1"], section(output, "request")
+      assert_equal [
+        "  name     Tourniquet",
+        "  variant  MEGA (Тип: Стандарт)",
+        "  options  Тип: Стандарт",
+      ], section(output, "product")
       refute_includes output, "PRD-7"
       refute_includes output, "STALE"
       refute server.calls.any? { |call| call.path == "/api/requests/1" }
@@ -1068,9 +1117,20 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_equal "Looks good", flat_field(output, "fulfillment_request_comment")
       refute_nil flat_field(output, "created_at")
 
-      assert_includes output, "fulfillment_request\n  id  10\n"
-      assert_includes output, "request\n  id  1\n"
-      assert_equal "Tourniquet", flat_field(output, "product")
+      assert_equal [
+        "  id          10",
+        "  created_at  2026-11-30T10:00:00Z",
+        "  request     1",
+        "  product     Tourniquet",
+        "  variant     MEGA (Тип: Стандарт)",
+        "  options     Тип: Стандарт",
+      ], section(output, "fulfillment_request")
+      assert_equal ["  id  1"], section(output, "request")
+      assert_equal [
+        "  name     Tourniquet",
+        "  variant  MEGA (Тип: Стандарт)",
+        "  options  Тип: Стандарт",
+      ], section(output, "product")
       refute output.lines.any? { |line| line.rstrip == "request_product" }
       refute output.lines.any? { |line| line.rstrip == "product_variant" }
       refute_includes output, "name_uk"
@@ -1108,8 +1168,8 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       %w[
         id code quality quality_notes pressman_quantity_sent quantity_sent
         product_print_weight weight ttn ttn_status shipping_method
-        fulfillment_request_comment fulfillment_request request product
-        images check_quality_images tracking_entries created_at
+        fulfillment_request_comment fulfillment_request request product variant
+        options images check_quality_images tracking_entries created_at
       ].each do |field|
         assert parsed.as_h.has_key?(field), "the JSON output is missing #{field}:\n#{output}"
       end
@@ -1119,9 +1179,16 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_nil parsed["ttn"].raw
       assert_equal "np", parsed["shipping_method"].as_s
       assert_equal "Looks good", parsed["fulfillment_request_comment"].as_s
-      assert_equal %({"id":10}), parsed["fulfillment_request"].as_s
+      assert_equal(
+        %({"id":10,"created_at":"2026-11-30T10:00:00Z","request":"1","product":"Tourniquet","variant":"MEGA (Тип: Стандарт)","options":"Тип: Стандарт"}),
+        parsed["fulfillment_request"].as_s,
+      )
+      assert_equal %w[request product variant options],
+        parsed.as_h.keys.select { |key| %w[request product variant options].includes?(key) }
       assert_equal "1", parsed["request"].as_s
       assert_equal "Tourniquet", parsed["product"].as_s
+      assert_equal "MEGA (Тип: Стандарт)", parsed["variant"].as_s
+      assert_equal "Тип: Стандарт", parsed["options"].as_s
       refute parsed.as_h.has_key?("request_product")
       refute parsed.as_h.has_key?("product_variant")
       assert_empty parsed["images"].as_a
@@ -1172,8 +1239,8 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       %w[
         id code quality quality_notes pressman_quantity_sent quantity_sent
         product_print_weight weight ttn ttn_status shipping_method
-        fulfillment_request_comment fulfillment_request request product
-        images check_quality_images tracking_entries created_at
+        fulfillment_request_comment fulfillment_request request product variant
+        options images check_quality_images tracking_entries created_at
       ].each do |field|
         assert_includes header, field
       end
@@ -1185,9 +1252,16 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_includes lines[2], "Looks good"
 
       cells = markdown_cells(lines[2])
-      assert_equal %({"id":10}), cells[header.index("fulfillment_request").not_nil!]
+      assert_equal(
+        %({"id":10,"created_at":"2026-11-30T10:00:00Z","request":"1","product":"Tourniquet","variant":"MEGA (Тип: Стандарт)","options":"Тип: Стандарт"}),
+        cells[header.index("fulfillment_request").not_nil!],
+      )
+      assert_equal %w[request product variant options],
+        header.select { |key| %w[request product variant options].includes?(key) }
       assert_equal "1", cells[header.index("request").not_nil!]
       assert_equal "Tourniquet", cells[header.index("product").not_nil!]
+      assert_equal "MEGA (Тип: Стандарт)", cells[header.index("variant").not_nil!]
+      assert_equal "Тип: Стандарт", cells[header.index("options").not_nil!]
 
       get_code, get_output, get_error = run_cli(
         ["fulfillment-reports", "get", "21", "--format=markdown"],
@@ -1639,11 +1713,15 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_equal "np", flat_field(output, "shipping_method")
       assert_equal "Looks good", flat_field(output, "fulfillment_request_comment")
       assert_equal "2026-11-30T12:00:00Z", flat_field(output, "created_at")
-      assert_equal "Tourniquet", flat_field(output, "product")
+      assert_equal ["  id  1"], section(output, "request")
+      assert_equal [
+        "  name     Tourniquet",
+        "  variant  MEGA (Тип: Стандарт)",
+        "  options  Тип: Стандарт",
+      ], section(output, "product")
 
       refute output.lines.any?(&.starts_with?("request  {"))
       refute_includes output, %({"id":1})
-      assert_includes output, "request\n  id  1\n"
     end
   end
 
@@ -1721,9 +1799,16 @@ class CLICommandsFulfillmentReportsTest < Minitest::Test
       assert_includes lines[2], "Looks good"
 
       cells = markdown_cells(lines[2])
+      assert_equal %w[request product variant options],
+        header.select { |key| %w[request product variant options].includes?(key) }
       assert_equal "1", cells[header.index("request").not_nil!]
       assert_equal "Tourniquet", cells[header.index("product").not_nil!]
-      assert_equal %({"id":10}), cells[header.index("fulfillment_request").not_nil!]
+      assert_equal "MEGA (Тип: Стандарт)", cells[header.index("variant").not_nil!]
+      assert_equal "Тип: Стандарт", cells[header.index("options").not_nil!]
+      assert_equal(
+        %({"id":10,"created_at":"2026-11-30T10:00:00Z","request":"1","product":"Tourniquet","variant":"MEGA (Тип: Стандарт)","options":"Тип: Стандарт"}),
+        cells[header.index("fulfillment_request").not_nil!],
+      )
     end
   end
 

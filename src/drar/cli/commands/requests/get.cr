@@ -77,7 +77,7 @@ module Drar
       private def print_record_with_product_section(output : IO, formatter : Formatter, record : Record, data : JSON::Any, product_name : String?, color : Bool) : Nil
         unless priority_index = record.keys.index("priority")
           formatter.single output, record
-          print_product_section(output, data, product_name, color)
+          RequestDetails.print_product_section(output, data, color)
           return
         end
 
@@ -99,7 +99,7 @@ module Drar
         end
 
         formatter.single output, before
-        print_product_section(output, data, product_name, color)
+        RequestDetails.print_product_section(output, data, color)
 
         tail = Record.new
         descriptions.each { |key, value| tail[key] = value }
@@ -108,39 +108,6 @@ module Drar
         end
         after.each { |key, value| tail[key] = value }
         formatter.single output, tail
-      end
-
-      private def print_product_section(output : IO, data : JSON::Any, product_name : String?, color : Bool) : Nil
-        entries = [] of Tuple(String, String)
-        entries << {"name", product_name} if product_name
-
-        variant = Fields.node(data, "product_variant")
-        if variant && (display = Fields.variant(variant))
-          entries << {"variant", display}
-        end
-        if options_text = RequestDetails.variant_options(data)
-          entries << {"options", options_text}
-        end
-
-        images = data.as_h?.try { |hash| hash["pressman_images"]? }
-        add_pressman_images(entries, images)
-
-        return if entries.empty?
-
-        output.puts section_title("product", color)
-        width = entries.max_of { |entry_key, _| entry_key.size }
-        entries.each do |entry_key, entry_value|
-          styled_key = color ? "#{TextFormatter::KEY}#{entry_key}#{TextFormatter::RESET}" : entry_key
-          output.puts "  #{TextFormatter.new.ljust_visible(styled_key, width)}  #{entry_value}"
-        end
-      end
-
-      private def add_pressman_images(entries : Array(Tuple(String, String)), images : JSON::Any?) : Nil
-        return unless images
-
-        filenames = images.as_a?.try { |array| array.compact_map { |entry| entry.as_h?.try(&.["filename"]?.try(&.as_s?)) } } || [] of String
-        value = filenames.empty? ? "#{images.as_a?.try(&.size) || 0} images" : filenames.join(", ")
-        entries << {"pressman_images", value}
       end
 
       private def print_progress_section(output : IO, data : JSON::Any, color : Bool) : Nil

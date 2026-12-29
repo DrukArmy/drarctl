@@ -38,7 +38,7 @@ module Drar
         record = Record{
           "id"      => Fields.value(json, "id"),
           "state"   => Fields.value(json, "state"),
-          "request" => (request.try { |item| Fields.text_field(item, "id") } || Fields.value(json, "request", "id")),
+          "request" => RequestDetails.request_id(json, request),
           "product" => product_name(request),
         }
         if variant_value = variant(request)
@@ -75,19 +75,21 @@ module Drar
         json : JSON::Any,
       ) : Nil
         data = Fields.unwrap(json)
-        request = Fields.node(data, "request")
+        request = RequestDetails.resolve_request(client, data)
         print_specs = print_specs_for(client, request)
-        reports = RequestDetails.curate_fulfillment_reports(related_reports(client, data))
+        reports = RequestDetails.curate_fulfillment_reports(related_reports(client, data), request)
         curated = FulfillmentRequestRecords.record(data, print_specs, reports, request)
 
         if formatter.is_a?(TextFormatter)
           CuratorContacts.drop_fields(curated, request)
           RequestDetails.drop_fields(curated)
+          %w[request product variant options].each { |key| curated.delete(key) }
           if state = RequestDetails.quality_check_state(RequestDetails.quality_check_value(data, request))
             curated["quality_check"] = state
           end
           formatter.single output, curated
           color = formatter.as(TextFormatter).color?(output)
+          RequestDetails.print_request_details(output, request, color)
           RequestDetails.print_description(output, request, color)
           RequestDetails.print_instructions(output, request, color)
           RequestDetails.print_print_specs(output, print_specs, color)
@@ -221,22 +223,6 @@ module Drar
         when Array(String) then !field.empty?
         else                    false
         end
-      end
-
-      private def resolve_request(client : Client, data : JSON::Any) : JSON::Any?
-        embedded = Fields.node(data, "request")
-        if embedded && (Fields.node(embedded, "product") || Fields.node(embedded, "product_variant"))
-          return embedded
-        end
-
-        id = Fields.text_field(data, "request_id") ||
-             embedded.try { |item| Fields.text_field(item, "id") } ||
-             Fields.value(data, "request", "id")
-        return embedded unless id
-
-        client.request(id)
-      rescue Drar::Error
-        embedded
       end
 
       private def product_name(request : JSON::Any?) : String?

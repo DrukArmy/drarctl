@@ -115,7 +115,7 @@ module Drar
         @access_token = "fake-access-token"
         @refresh_token = "fake-refresh-token"
         @request_records = [
-          JSON.parse(%({"id": 1, "type": "print", "state": "confirmed", "quantity": 10, "product": {"name_uk": "Tourniquet"}, "product_print_specs": [{"id": 101, "name_uk": "Tourniquet", "quantity": 4}, {"id": 102, "name_en": "Patch", "quantity": 6}], "created_at": "2026-11-30T10:00:00Z"})),
+          JSON.parse(%({"id": 1, "type": "print", "state": "confirmed", "quantity": 10, "product": {"name_uk": "Tourniquet"}, "product_variant": {"sku": "MEGA", "slug": "Standard", "options": [{"variant": "Type", "variant_uk": "Тип", "variant_en": "Type", "value": "Standard", "value_uk": "Стандарт", "value_en": "Standard"}]}, "product_print_specs": [{"id": 101, "name_uk": "Tourniquet", "quantity": 4}, {"id": 102, "name_en": "Patch", "quantity": 6}], "created_at": "2026-11-30T10:00:00Z"})),
           JSON.parse(%q({"id": 2, "type": "print", "state": "reserved", "quantity": 5, "product": {"name_uk": "Patch", "contacts_for_pressman": "<div class=\"trix-content\">\n  <div>Telegram: @megazvezd</div>\n</div>\n", "curator_contacts": ["0979049727"]}, "contact": "tg:@volnov", "curators_contact_info": [{"nickname": "Вольнов", "telegram": "volnov", "whatsapp_pressmen": "+380 93 933 5924", "signal_pressman": "drukarmy.01", "avatar_url": "https://www.gravatar.com/avatar/e3eae15a6e566fcf1f954da9eaa2acf40f0efa69a18ef497dce69b3fcefec90f?d=mp&r=g&s=50"}, {"nickname": "Axon", "telegram": "hmbvb", "whatsapp_pressmen": "+38 093 494 43 62", "signal_pressman": "", "avatar_url": "https://www.gravatar.com/avatar/cdca9c28c426877a4c0d158f011996528949c385e9c7a620faaee2722d4802d4?d=mp&r=g&s=50"}], "created_at": "2026-11-30T11:00:00Z"})),
         ]
         @request_print_spec_records = Hash(String, Array(JSON::Any)).new
@@ -134,7 +134,7 @@ module Drar
           JSON.parse(%({"id": 10, "state": "approved", "request": {"id": 1, "product": {"name_uk": "Tourniquet"}, "product_variant": {"sku": "MEGA", "slug": "Standard", "options": [{"variant": "Type", "variant_uk": "Тип", "variant_en": "Type", "value": "Standard", "value_uk": "Стандарт", "value_en": "Standard"}]}}, "quality_check_passed": true, "reserved": 4, "printed": 2, "shipped": 1, "created_at": "2026-11-30T10:00:00Z", "updated_at": "2026-11-30T10:00:00Z"})),
         ]
         @fulfillment_report_records = [
-          JSON.parse(%({"id": 20, "code": "DA261223150735449", "request": {"id": 1}, "fulfillment_request": {"id": 10}, "quantity_sent": 2, "ttn": "20450000000000", "shipping_method": "np", "created_at": "2026-11-30T12:00:00Z"})),
+          JSON.parse(%({"id": 20, "code": "DA261223150735449", "request": {"id": 1, "created_at": "2026-11-30T10:00:00Z"}, "fulfillment_request": {"id": 10, "created_at": "2026-11-30T10:00:00Z"}, "quantity_sent": 2, "ttn": "20450000000000", "shipping_method": "np", "created_at": "2026-11-30T12:00:00Z"})),
         ]
         @attachment_records = [] of JSON::Any
         @discussion_thread_records = [
@@ -1087,8 +1087,10 @@ module Drar
         target["ttn_status"] = JSON::Any.new("untracked")
         target["shipping_method"] = JSON::Any.new(shipping_method)
         target["fulfillment_request_comment"] = JSON::Any.new(hash["fulfillment_request_comment"]?.try(&.as_s?))
-        target["fulfillment_request"] = JSON.parse(%({"id":#{hash["fulfillment_request_id"].as_i64}}))
-        target["request"] = JSON.parse(%({"id":#{request_id.to_json}}))
+        fulfillment_created = fulfillment_request["created_at"]?.try(&.to_json) || "null"
+        request_created = request.try(&.["created_at"]?.try(&.to_json)) || "null"
+        target["fulfillment_request"] = JSON.parse(%({"id":#{hash["fulfillment_request_id"].as_i64}, "created_at":#{fulfillment_created}}))
+        target["request"] = JSON.parse(%({"id":#{request_id.to_json}, "created_at":#{request_created}}))
         target["request_product"] = request_product
         target["images"] = JSON.parse("[]")
         target["check_quality_images"] = JSON.parse("[]")

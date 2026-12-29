@@ -1,3 +1,5 @@
+require "../client"
+
 require "./record"
 require "./curator_contacts"
 require "./formatters/text"
@@ -15,6 +17,13 @@ module Drar
       INSTRUCTION_KEYS = %w[
         pressman_instruction_files audio_instruction_file_for_pressman
         audio_pressman_instruction_file
+      ]
+
+      # Raw nested payload keys replaced by curated detail labels.
+      DETAIL_SKIP_KEYS = %w[
+        id request request_id product product_variant request_product
+        product variant options fulfillment_request fulfillment_reports
+        tracking_entries
       ]
 
       # The print spec detail fields shown under each spec, in reading order.
@@ -63,11 +72,183 @@ module Drar
 
       # The `label: value` pairs of the request's product variant options.
       def variant_options(request : JSON::Any?) : String?
-        return unless request
-        variant = Fields.node(request, "product_variant")
+        variant = product_variant(request)
         return unless variant
 
         Fields.variant_options_text(variant)
+      end
+
+      # The related request of *data*: prefer an embedded request that already
+      # carries both product and variant details, otherwise read it once through
+      # the client's request cache and fill what the embedding left out.
+      def resolve_request(client : Client, data : JSON::Any) : JSON::Any?
+        embedded = Fields.node(data, "request")
+        return with_request_product(embedded, data) if complete_request?(embedded)
+
+        id = request_id(data, embedded)
+        return with_request_product(embedded, data) unless id
+
+        fetched = Fields.unwrap(client.cached_request(id))
+        return with_request_product(embedded, data) unless fetched.as_h?
+
+        fields = embedded.try(&.as_h?).dup || Hash(String, JSON::Any).new
+        fetched.as_h.each { |name, value| fields[name] = value }
+        with_request_product(JSON::Any.new(fields), data)
+      rescue Drar::Error
+        with_request_product(embedded, data)
+      end
+
+      # Whether *request* already carries product or variant details.
+      private def complete_request?(request : JSON::Any?) : Bool
+        !!(product(request).try { |item| Fields.product_name(item) } ||
+          product_variant(request).try { |item| Fields.variant(item) })
+      end
+
+      # A report's `request_product` stands in for a product name when the
+      # request lookup is unavailable or the request omits its product.
+      private def with_request_product(embedded : JSON::Any?, data : JSON::Any) : JSON::Any?
+        fields = embedded.try(&.as_h?).dup || Hash(String, JSON::Any).new
+        existing = JSON::Any.new(fields)
+        return embedded unless product(existing).try { |item| Fields.product_name(item) }.nil?
+
+        request_product = Fields.node(data, "request_product")
+        return embedded unless request_product && Fields.product_name(request_product)
+
+        fields["product"] = request_product
+        JSON::Any.new(fields)
+      end
+
+      # The related request id of *data*, from its own field or *embedded*.
+      def request_id(data : JSON::Any, embedded : JSON::Any? = nil) : String?
+        Fields.text_field(data, "request_id") ||
+          embedded.try { |item| Fields.text_field(item, "id") } ||
+          Fields.value(data, "request", "id")
+      end
+
+      # The shared `request` and `product` sections of one related request.
+      def print_request_details(output : IO, request : JSON::Any?, color : Bool, indent : Int32 = 0) : Nil
+        print_request_section(output, request, color, indent)
+        print_product_section(output, request, color, indent)
+      end
+
+      # The `request` section: the related request's identifier.
+      def print_request_section(output : IO, request : JSON::Any?, color : Bool, indent : Int32 = 0) : Nil
+        id = request.try { |item| Fields.text_field(item, "id") }
+        return unless id
+
+        output.puts "#{" " * indent}#{heading("request", color)}"
+        print_entries output, [{"id", id}], color, indent + 2
+      end
+
+      # The `product` section: product name, variant and options in shared order.
+      def print_product_section(output : IO, request : JSON::Any?, color : Bool, indent : Int32 = 0) : Nil
+        entries = product_entries(request)
+        return if entries.empty?
+
+        output.puts "#{" " * indent}#{heading("product", color)}"
+        print_entries output, entries, color, indent + 2
+      end
+
+      # Ordered `name`/`variant`/`options` entries of a request's product.
+      def product_entries(request : JSON::Any?) : Array(Tuple(String, String))
+        entries = [] of Tuple(String, String)
+        return entries unless request
+
+        if name = product(request).try { |item| Fields.product_name(item) }
+          entries << {"name", name}
+        end
+        if display = product_variant(request).try { |item| Fields.variant(item) }
+          entries << {"variant", display}
+        end
+        if options = variant_options(request)
+          entries << {"options", options}
+        end
+        if images = Fields.node(request, "pressman_images")
+          add_pressman_images(entries, images)
+        end
+        entries
+      end
+
+      # Adds the shared `product`, `variant` and `options` labels to *record*.
+      def add_detail_fields(record : Record, request : JSON::Any?) : Nil
+        product_entries(request).each do |name, value|
+          label = name == "name" ? "product" : name
+          next if label == "pressman_images"
+          record[label] = value
+        end
+      end
+
+      # Curates a nested `request` object for text sections and JSON/markdown.
+      def curate_request_object(value : JSON::Any?, request : JSON::Any?) : JSON::Any?
+        return unless value
+
+        ordered = {} of String => JSON::Any
+        add_curate_id(ordered, value)
+        add_curate_detail_fields(ordered, request)
+        add_curate_scalar_fields(ordered, value)
+        ordered.empty? ? nil : JSON::Any.new(ordered)
+      end
+
+      # Curates a nested `fulfillment_request` object for text sections and
+      # JSON/markdown, adding the related request's product and variant.
+      def curate_fulfillment_request_object(
+        value : JSON::Any?,
+        request : JSON::Any?,
+        stringify_complex : Bool = true,
+      ) : JSON::Any?
+        return unless value
+
+        ordered = {} of String => JSON::Any
+        complex = {} of String => JSON::Any
+        add_curate_id(ordered, value)
+        add_curate_scalar_fields(ordered, value, %w[request request_id], complex: complex)
+        add_id_field(ordered, "request", request.try { |item| Fields.text_field(item, "id") } ||
+                                         Fields.text_field(value, "request_id") ||
+                                         Fields.value(value, "request", "id"))
+        add_curate_detail_fields(ordered, request)
+        complex.each do |name, item|
+          ordered[name] = stringify_complex ? JSON::Any.new(item.to_json) : item
+        end
+        ordered.empty? ? nil : JSON::Any.new(ordered)
+      end
+
+      # Curates one related report for the text `fulfillment_reports` section,
+      # the markdown table and the JSON reports array.
+      def curate_report_object(value : JSON::Any, request : JSON::Any?) : JSON::Any?
+        return unless value.as_h?
+
+        ordered = {} of String => JSON::Any
+        add_curate_id(ordered, value)
+        add_id_field(ordered, "request", request.try { |item| Fields.text_field(item, "id") } ||
+                                         Fields.text_field(value, "request_id") ||
+                                         Fields.value(value, "request", "id"))
+        add_curate_detail_fields(ordered, request)
+        add_curate_scalar_fields(ordered, value, %w[request request_id fulfillment_request fulfillment_reports])
+        ordered.empty? ? nil : JSON::Any.new(ordered)
+      end
+
+      # Replaces the raw `request`/`fulfillment_request`/`request_product`
+      # payloads of a fulfillment report with curated objects so text sections
+      # show the same request/product/variant details as the main views.
+      def curate_report_data(data : JSON::Any, request : JSON::Any?) : JSON::Any
+        fields = {} of String => JSON::Any
+        data.as_h?.try &.each do |name, value|
+          case name
+          when "request"
+            if curated = curate_request_object(value, request)
+              fields[name] = curated
+            end
+          when "fulfillment_request"
+            if curated = curate_fulfillment_request_object(value, request, stringify_complex: false)
+              fields[name] = curated
+            end
+          when "request_product", "product_variant", "product", "variant", "options"
+            next
+          else
+            fields[name] = value
+          end
+        end
+        JSON::Any.new(fields)
       end
 
       # The product instruction files as blocks of filename/url entries.
@@ -141,7 +322,7 @@ module Drar
 
       # The report table columns shown in markdown, in reading order.
       REPORT_TABLE_COLUMNS = %w[
-        id code quantity_sent quality quality_notes status
+        id request product variant options code quantity_sent quality quality_notes status
         ttn ttn_status shipping_method fulfillment_request_comment
         weight product_print_weight images_count pressman_quantity_sent
         created_at updated_at
@@ -250,18 +431,14 @@ module Drar
 
       # Keeps the useful fields of each related report: scalar values and
       # tracking entries, dropping unrelated nested payload sections.
-      def curate_fulfillment_reports(reports : Array(JSON::Any)) : Array(JSON::Any)
+      def curate_fulfillment_reports(reports : Array(JSON::Any), request : JSON::Any? = nil) : Array(JSON::Any)
         reports.compact_map do |report|
-          hash = report.as_h?
-          next unless hash
+          next unless report.as_h?
 
-          fields = {} of String => JSON::Any
-          hash.each do |name, value|
-            if name == "tracking_entries"
-              fields[name] = value if tracking_entries_text(value)
-            elsif report_value_text(name, value)
-              fields[name] = value
-            end
+          ordered = curate_report_object(report, request) || next
+          fields = ordered.as_h
+          if entries = report.as_h?.try { |hash| hash["tracking_entries"]? }
+            fields["tracking_entries"] = entries if tracking_entries_text(entries)
           end
           fields.empty? ? nil : JSON::Any.new(fields)
         end
@@ -298,6 +475,10 @@ module Drar
           parts = [] of String
           if id = report_value_text("id", hash["id"]?)
             parts << "id #{id}"
+          end
+          %w[request product variant].each do |name|
+            text = report_value_text(name, hash[name]?)
+            parts << text if text
           end
           if code = report_value_text("code", hash["code"]?)
             parts << code
@@ -450,8 +631,90 @@ module Drar
         !Fields.text_field(entry, "stl_filename").nil? || !Fields.text_field(entry, "stl_file_url").nil?
       end
 
+      private def product(request : JSON::Any?) : JSON::Any?
+        request.try { |item| Fields.node(item, "product") }
+      end
+
+      private def product_variant(request : JSON::Any?) : JSON::Any?
+        request.try { |item| Fields.node(item, "product_variant") }
+      end
+
       private def product_node(request : JSON::Any?) : JSON::Any?
-        request.try(&.as_h?).try { |entries| entries["product"]? }
+        product(request)
+      end
+
+      # Aligned `key  value` lines under a section heading, styled like the
+      # flat record tables; nil and blank values are left out.
+      private def print_entries(
+        output : IO,
+        entries : Array(Tuple(String, String)),
+        color : Bool,
+        indent : Int32,
+      ) : Nil
+        formatter = TextFormatter.new
+        width = entries.max_of(&.[0].size)
+        entries.each do |name, value|
+          styled_key = color ? "#{TextFormatter::KEY}#{name}#{TextFormatter::RESET}" : name
+          styled_value = color ? formatter.style_cell(name, value) : value
+          output.puts "#{" " * indent}#{formatter.ljust_visible(styled_key, width)}  #{styled_value}"
+        end
+      end
+
+      private def add_pressman_images(entries : Array(Tuple(String, String)), images : JSON::Any?) : Nil
+        return unless images
+
+        filenames = images.as_a?.try { |array| array.compact_map { |entry| entry.as_h?.try(&.["filename"]?.try(&.as_s?)) } } || [] of String
+        value = filenames.empty? ? "#{images.as_a?.try(&.size) || 0} images" : filenames.join(", ")
+        entries << {"pressman_images", value}
+      end
+
+      private def add_id_field(fields : Hash(String, JSON::Any), name : String, value : String?) : Nil
+        fields[name] = JSON::Any.new(value) if value && !value.empty?
+      end
+
+      # Keeps the API's own id type (number or string) in curated JSON objects.
+      private def add_curate_id(fields : Hash(String, JSON::Any), value : JSON::Any) : Nil
+        id = value.as_h?.try(&.["id"]?)
+        return unless id
+
+        text = Fields.scalar(id)
+        fields["id"] = id unless text.nil? || text.empty?
+      end
+
+      private def add_curate_detail_fields(fields : Hash(String, JSON::Any), request : JSON::Any?) : Nil
+        return unless request
+
+        entries = product_entries(request)
+        {"product" => "name", "variant" => "variant", "options" => "options"}.each do |label, entry_key|
+          entry = entries.find { |key, _| key == entry_key }
+          add_id_field(fields, label, entry.try(&.[1]))
+        end
+      end
+
+      private def add_curate_scalar_fields(
+        fields : Hash(String, JSON::Any),
+        value : JSON::Any,
+        extra_skip : Array(String) = [] of String,
+        complex : Hash(String, JSON::Any)? = nil,
+      ) : Nil
+        value.as_h?.try &.each do |name, item|
+          next if DETAIL_SKIP_KEYS.includes?(name) || extra_skip.includes?(name)
+
+          if !item.as_h?.nil? || !item.as_a?.nil?
+            complex.try { |entries| entries[name] = item }
+            next
+          end
+
+          if at = Fields.at(name, item)
+            fields[name] = JSON::Any.new(at)
+            next
+          end
+
+          text = Fields.scalar(item)
+          next if text.nil? || text.empty?
+
+          fields[name] = item
+        end
       end
 
       private def stl_blocks(entries : Array(JSON::Any)) : Array(Array(Tuple(String, String)))

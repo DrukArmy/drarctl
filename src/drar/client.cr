@@ -314,6 +314,7 @@ module Drar
     @http : HTTP::Client?
     @cache : Cache?
     @no_cache : Bool = false
+    @requests_by_id : Hash(String, JSON::Any) = Hash(String, JSON::Any).new
 
     # Whether this client bypasses the local cache.
     getter? no_cache : Bool
@@ -664,6 +665,13 @@ module Drar
 
     def request(id : String | Int32) : JSON::Any
       JSON.parse(auth_request("GET", "#{REQUESTS_PATH}/#{URI.encode_path_segment(id.to_s)}").body)
+    end
+
+    # `GET /api/requests/:id`, memoized for this client so resolving related
+    # request/product/variant details within one run never fetches an id twice.
+    def cached_request(id : String | Int32) : JSON::Any
+      key = id.to_s
+      @requests_by_id[key] ||= request(key)
     end
 
     # `GET /api/requests/:id/print_specs`: the print specs selected for a print
