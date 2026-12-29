@@ -98,6 +98,8 @@ class CLICompletionTest < Minitest::Test
     assert_includes body, "--model"
     assert_includes body, "--filament-size"
     assert_includes body, "--file"
+    assert_includes body, "--image"
+    assert_includes body, "--no-prompt"
     assert_includes body, "--api-url"
     assert_includes body, "--format"
     assert_includes body, "--color"
@@ -118,6 +120,8 @@ class CLICompletionTest < Minitest::Test
     assert_includes body, "-l model"
     assert_includes body, "-l filament-size"
     assert_includes body, "-l file"
+    assert_includes body, "-l image"
+    assert_includes body, "-l no-prompt"
     assert_includes body, "-l api-url"
     assert_includes body, "-l format"
     assert_includes body, "-l color"
@@ -262,6 +266,34 @@ class CLICompletionTest < Minitest::Test
     assert_includes help, "completion"
     refute_includes help, "help"
     refute_includes help, "version"
+  end
+
+  def test_completion_covers_fulfillment_reports_create_image_and_no_prompt_flags
+    zsh_body = executable_body(completion("zsh"))
+    create_block = zsh_block(zsh_body, "'fulfillment-reports create')")
+    refute_empty create_block, "zsh should have a fulfillment-reports create block"
+    assert_includes create_block, "'--image+["
+    assert_includes create_block, ":image:_files"
+    assert_includes create_block, "'--no-prompt["
+
+    bash_body = executable_body(completion("bash"))
+    bash_create_line = bash_body.lines.find { |line| line.includes?(%("fulfillment-reports create")) }
+    refute_nil bash_create_line, "bash should have a fulfillment-reports create case"
+    assert_includes bash_create_line.not_nil!, "--image"
+    assert_includes bash_create_line.not_nil!, "--no-prompt"
+    assert_includes bash_body, "    --image=*)"
+    assert_includes bash_body, "compgen -f -- \"${cur#*=}\""
+
+    fish_body = executable_body(completion("fish"))
+    fish_create_condition = "__fish_seen_subcommand_from fulfillment-reports; and __fish_seen_subcommand_from create"
+    fish_image = fish_body.lines.find do |line|
+      line.includes?(fish_create_condition) && line.includes?("-l image") && line.includes?("-F")
+    end
+    refute_nil fish_image, "fish should complete files for --image on fulfillment-reports create"
+    fish_no_prompt = fish_body.lines.find do |line|
+      line.includes?(fish_create_condition) && line.includes?("-l no-prompt")
+    end
+    refute_nil fish_no_prompt, "fish should complete --no-prompt for fulfillment-reports create"
   end
 
   def test_completion_covers_fulfillment_reports_delete_with_its_id_and_yes_flag

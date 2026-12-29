@@ -13,6 +13,7 @@ module Drar
       @declared : Set(String) = Set(String).new
       @values : Hash(String, String) = Hash(String, String).new
       @variables : Hash(String, String) = Hash(String, String).new
+      @multi : Hash(String, Array(String)) = Hash(String, Array(String)).new
       @spellings : Array(Tuple(String, String)) = [] of Tuple(String, String)
 
       def initialize(@env : Hash(String, String) = ENV.to_h)
@@ -53,6 +54,23 @@ module Drar
         remember short, description
         remember long, description
         parser.on(short, long, description) { |value| self[flag_name] = value }
+      end
+
+      # Declares the repeatable flag *spelling* on *parser*, keeping every
+      # value in the order it was passed.
+      def on_many(parser : OptionParser, spelling : String, description : String) : Nil
+        name = Flag.new(spelling, description).name
+        remember spelling, description
+        @declared << name
+        parser.on(spelling, description) do |value|
+          (@multi[name] ||= [] of String) << value
+          @values[name] = value
+        end
+      end
+
+      # Every value passed for the repeatable flag *name*, in order.
+      def many(name : String) : Array(String)
+        @multi[name]? || [] of String
       end
 
       # Remembers one flag spelling for shell completion.

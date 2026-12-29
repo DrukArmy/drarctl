@@ -42,7 +42,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   record.
 - `fulfillment-reports create` creates a fulfillment report for a fulfillment
   request (scope `manage:requests`), validates its flags before the API call
-  and prints the created report.
+  and prints the created report. On a terminal it asks for 2 report images and
+  uploads them with the same validation as `upload`, printing each attachment;
+  `--image=PATH` (repeatable, max 2) and `--no-prompt` support scripted runs.
 - `fulfillment-reports update <id>` edits a fulfillment report's TTN, shipping
   method, quantity sent and comment (scope `manage:requests`), validates its
   flags before the API call and prints the updated report.

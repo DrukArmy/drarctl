@@ -173,7 +173,7 @@ drarctl fulfillment-reports list [--limit=N]
     [--web]
 drarctl fulfillment-reports get <id>
 drarctl fulfillment-reports create --fulfillment-request-id=ID --quantity=N
-    [--comment=TEXT]
+    [--comment=TEXT] [--image=PATH]... [--no-prompt]
 drarctl fulfillment-reports update <id> [--ttn=TEXT]
     [--shipping-method=METHOD] [--quantity=N] [--comment=TEXT]
 drarctl fulfillment-reports delete <id> [--yes]
@@ -501,7 +501,16 @@ It takes `--fulfillment-request-id=ID` and `--quantity=N` (1 to 100000), plus
 optional `--comment=TEXT` (max 2000 characters). It validates the flags before
 the API call, needs the `manage:requests` scope and prints the created report
 in the same format as `fulfillment-reports get`; a `404` explains the missing
-request or scope.
+request or scope. On a terminal with `text` output, it then asks for 2 report
+image paths on stderr and uploads each one with the same validation as
+`fulfillment-reports upload`, printing each attachment's `id`, `filename` and
+`url`; blank answers skip a slot, unreadable, empty, unsupported or 100 MB-or-larger
+files are reported and re-prompted up to three answers per slot, and EOF or Ctrl-C
+stops the prompts without uploading partial input or losing the created report.
+Upload failures are reported on stderr
+with the report id and retry command, and exit `1` while stdout still carries the
+created report. For scripted runs, `--image=PATH` uploads up to 2 files with no
+prompts (in any format), and `--no-prompt` skips the prompts entirely.
 `fulfillment-reports update <id>` edits one fulfillment report with any of
 `--ttn=TEXT`, `--shipping-method=METHOD`, `--quantity=N` (1 to 100000) and
 `--comment=TEXT` (max 2000 characters). It sends only the flags given with a
@@ -711,6 +720,10 @@ A fulfillment report records what was sent for a fulfillment request:
 drarctl fulfillment-reports create --fulfillment-request-id=11 --quantity=5 --comment="Looks good"
 ```
 
+On a terminal, `create` then asks for the two delivery photos and uploads them;
+in a script pass `--image=pack.jpg --image=batch.jpg` (or `--no-prompt` to add
+photos later with `upload`).
+
 ```text
 id                           21
 code                         DA00000000000021
@@ -846,6 +859,9 @@ in, not fetched.
 A flag beats its environment variable. `auth login` needs a client id from
 `--client-id` or `DRAR_CLIENT_ID` unless a terminal can prompt for it; without
 a tty a missing one is a usage error. `--scope` is optional.
+`fulfillment-reports create` prompts for two images only on a terminal with
+`text` output; `--image=PATH` (repeatable) uploads up to 2 files with no
+prompts, and `--no-prompt` skips the prompts.
 
 ## Formatters
 
